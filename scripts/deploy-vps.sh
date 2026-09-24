@@ -1,7 +1,8 @@
 #!/bin/sh
-# Actions-free deploy for the VPS Docurama stacks (GitHub Actions billing is
-# exhausted; CI validation happens locally per the e2e recipe, deploys happen
-# over SSH with this script).
+# Deploy for the VPS Docurama stacks, without GitHub: CI runs over SSH
+# (scripts/ci-over-ssh.sh) and deploys are pushed over SSH by
+# scripts/deploy-over-ssh.sh, which puts the commit in this repository and
+# runs this script. The server needs no GitHub access or credentials.
 #
 # Usage: deploy-vps.sh <workdir> <compose-project> <health-port> <git-ref>
 #   deploy-vps.sh /opt/docurama-cloud docurama-cloud 3002 origin/quality
@@ -37,7 +38,11 @@ if ! git diff --quiet -- docker-compose.yml; then
   cp docker-compose.yml /tmp/compose.deploy-protect
 fi
 
-git fetch origin
+# A commit pushed over SSH is already here; fetch only for a ref this
+# repository does not have (the server holds no GitHub credentials).
+if ! git rev-parse --verify --quiet "$REF^{commit}" >/dev/null; then
+  git fetch origin
+fi
 git checkout -f -B "$BRANCH" "$REF"
 
 # Restore the live db over whatever the checkout wrote, and drop any stale

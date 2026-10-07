@@ -41,6 +41,10 @@ services:
       #   smtp://user:pass@relay.example.com:587 (STARTTLS) or smtps://…:465
       #   URL-encode special characters in user/password (e.g. @ → %40).
       - SMTP_URL=${SMTP_URL:-}
+      # Canonical public origin for links built into outbound emails. Wins over
+      # request-derived authority (Next standalone would otherwise use its
+      # 0.0.0.0 bind address). Must be a bare origin, e.g. https://docurama.eu
+      - DOCURAMA_PUBLIC_ORIGIN=${DOCURAMA_PUBLIC_ORIGIN:-}
       # Base domain for the vanity sub-domain routing (status./docs./verify./…).
       # Unset falls back to the application default (docurama.eu).
       - ROOT_DOMAIN=${ROOT_DOMAIN:-}

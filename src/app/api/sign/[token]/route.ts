@@ -14,6 +14,7 @@ import { processOutbox } from "@/lib/mail";
 import { queueCompletion, queueSenderAlert } from "@/lib/notify";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
 import { serializableTransaction } from "@/lib/transaction";
+import { requestOrigin } from "@/lib/onboarding";
 
 /** Signing tokens authenticate recipients; every state decision is re-read in
  * the same serializable transaction as its ledger entry and durable outbox.
@@ -117,7 +118,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const op = body.op;
     if (!["view", "sign", "decline"].includes(String(op))) return jsonError("Unknown operation", 400);
     const actionAt = new Date();
-    const origin = req.nextUrl.origin;
+    const origin = requestOrigin(req);
 
     if (op === "view") {
       const status = await serializableTransaction(async (tx) => {

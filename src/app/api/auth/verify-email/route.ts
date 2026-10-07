@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { recordAudit } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serializers";
-import { consumeVerificationToken } from "@/lib/onboarding";
+import { consumeVerificationToken, requestOrigin } from "@/lib/onboarding";
 
 /**
  * Email verification for signup.
@@ -31,7 +31,7 @@ async function verify(token: string): Promise<{ userId: string; email: string } 
 export async function GET(req: NextRequest) {
   const token = req.nextUrl.searchParams.get("token") ?? "";
   const result = await verify(token);
-  const origin = req.nextUrl.origin;
+  const origin = requestOrigin(req);
   return NextResponse.redirect(
     result ? `${origin}/welcome?verified=1` : `${origin}/welcome?verified=0`,
     303,

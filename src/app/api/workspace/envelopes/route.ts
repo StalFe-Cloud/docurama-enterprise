@@ -11,6 +11,7 @@ import { jsonError, jsonOk } from "@/lib/serializers";
 import { foldForSearch } from "@/lib/search";
 import { requestClientIp } from "@/lib/request-metadata";
 import { GET as workspaceGet } from "../[section]/route";
+import { requestOrigin } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
 /** Preserve the existing list contract while moving mutations to their own route. */
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
     const actor = `${me.firstName} ${me.lastName}`;
     const now = new Date();
     const ip = requestClientIp(req);
-    const origin = req.nextUrl.origin;
+    const origin = requestOrigin(req);
 
     if (body.op === "send") {
       const title = String(data.title ?? "").trim();

@@ -10,6 +10,7 @@ import { verifyEnvelopeCode } from "@/lib/verify";
 import { dispatchEnvelopeEvent } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
 import { EnvelopeQuotaError, currentAllowance, envelopeDeniedMessage, reserveEnvelopeAllowance } from "@/lib/billing";
+import { requestOrigin } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
 
@@ -261,7 +262,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
           // Signing links are absolute; derive the public origin from the
           // request so invitations carry the right host in any deployment.
-          const origin = req.nextUrl.origin;
+          const origin = requestOrigin(req);
 
           // WS9e: atomic transaction - a mid-loop failure cannot leave an envelope
           // in SENT with partial recipients.
@@ -334,7 +335,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           }
           const pending = e.recipients.filter((r) => r.role === "SIGNER" && ["PENDING", "DELIVERED"].includes(r.status));
           if (!pending.length) return jsonError("No pending signers remain");
-          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me }, pending, { origin: req.nextUrl.origin });
+          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me }, pending, { origin: requestOrigin(req) });
           await db.envelope.update({ where: { id }, data: { lastRemindedAt: new Date(), reminderCount: { increment: 1 } } });
           await db.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", detail: `${queued} reminder email(s) queued` } });
           void dispatchEnvelopeEvent(tenantId!, "reminder.sent", { code: e.publicCode, title: e.title, status: e.status }).catch(() => undefined);

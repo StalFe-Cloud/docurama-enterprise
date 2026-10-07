@@ -305,11 +305,35 @@ async function queueInvitationMail(input: { email: string; invitedBy: string; or
   });
 }
 
-/** Derive an absolute origin (protocol + host) from a request for links. */
+/** Canonical public origin. When DOCURAMA_PUBLIC_ORIGIN is set and well-formed
+ * it wins over request-derived authority, so emailed links never depend on the
+ * inbound Host header surviving the TLS proxy. */
+export function canonicalApplicationOrigin(): string | null {
+  const raw = process.env.DOCURAMA_PUBLIC_ORIGIN?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("protocol");
+    if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("shape");
+    return url.origin;
+  } catch {
+    console.warn("[origin] DOCURAMA_PUBLIC_ORIGIN is set but not a bare http(s) origin; ignoring it");
+    return null;
+  }
+}
+
+/** Derive an absolute origin (protocol + host) from a request for links.
+ * The canonical DOCURAMA_PUBLIC_ORIGIN wins when set. Never use req.nextUrl.origin
+ * for links: Next standalone builds it from its bind address (HOSTNAME="0.0.0.0"),
+ * which is never a destination. */
 export function requestOrigin(req: Request): string {
+  const canonical = canonicalApplicationOrigin();
+  if (canonical) return canonical;
   const proto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim() || (req.url.startsWith("https:") ? "https" : "http");
-  const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim() || req.headers.get("host") || "app.docurama.eu";
-  return `${proto}://${host}`;
+  const host = req.headers.get("x-forwarded-host")?.split(",")[0].trim() || req.headers.get("host") || "";
+  const hostname = host.trim().toLowerCase().replace(/:\d+$/, "");
+  const safeHost = hostname && !["0.0.0.0", "[::]", "::"].includes(hostname) ? host : "app.docurama.eu";
+  return `${proto}://${safeHost}`;
 }
 
 /** Unique tenant slug from an organization name. */

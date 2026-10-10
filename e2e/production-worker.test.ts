@@ -124,7 +124,7 @@ test("production login and signing reach the local SMTP and webhook receivers", 
     const [m, h] = await Promise.all([db.mailOutbox.findUniqueOrThrow({ where: { id: mail.id } }), db.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })]);
     return m.status === "SENT" && h.success;
   }, "worker-only queued deliveries");
-  expect(messages.filter((message) => message.includes(`<${mail.id}@outbox.docurama>`))).toHaveLength(1);
+  expect(messages.filter((message) => message.includes(`<${mail.id}@`))).toHaveLength(1);
   expect(deliveries.filter((delivery) => delivery.headers.get("x-docurama-delivery") === deliveryId)).toHaveLength(1);
   expect((await db.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })).claimToken).toBeNull();
 });

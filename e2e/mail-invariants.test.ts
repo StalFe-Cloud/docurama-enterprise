@@ -46,7 +46,7 @@ beforeAll(async () => {
             lines = [];
             messages.push(message);
             const code = acceptCode;
-            if (blockedId && message.includes(`<${blockedId}@outbox.docurama>`)) {
+            if (blockedId && message.includes(`<${blockedId}@`)) {
               notify?.();
               void barrier?.then(() => { if (!socket.destroyed) socket.write(`${code} fixture response\r\n`); });
             } else socket.write(`${code} fixture response\r\n`);
@@ -80,7 +80,7 @@ async function queued() {
   return direct.mailOutbox.create({ data: { id, toEmail: "fixture@example.test", subject: `Mail invariant ${id}`,
     template: "TEST", bodyText: "Fixture-only message", createdAt: new Date(0) } });
 }
-const received = (id: string) => messages.filter((message) => message.includes(`<${id}@outbox.docurama>`));
+const received = (id: string) => messages.filter((message) => message.includes(`<${id}@`));
 
 // No remote email provider is involved: the SMTP endpoint above is local only.
 test("competing processors send one claimed mail row exactly once in the no-crash case", async () => {

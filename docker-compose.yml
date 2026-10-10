@@ -25,6 +25,9 @@ services:
       args:
         # sqlite (default) or postgresql — see the PostgreSQL note above.
         DB_PROVIDER: ${DB_PROVIDER:-sqlite}
+        # Cloudflare Turnstile site key, inlined into the browser bundle at
+        # build time (pair it with TURNSTILE_SECRET_KEY below, or leave both unset).
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
     container_name: ${CONTAINER_NAME:-docurama-cloud}
     restart: always
     ports:
@@ -41,6 +44,22 @@ services:
       #   smtp://user:pass@relay.example.com:587 (STARTTLS) or smtps://…:465
       #   URL-encode special characters in user/password (e.g. @ → %40).
       - SMTP_URL=${SMTP_URL:-}
+      # Purpose mailboxes (optional): per-flow identities activate only when
+      # their SMTP_URL_<CATEGORY> is set; keep each SMTP_FROM_<CATEGORY> on the
+      # same mailbox as that login (SPF/DKIM alignment). Categories: INVITES,
+      # NOTIFICATIONS, RECEIPTS, REMINDERS, SECURITY (codes, verification, resets).
+      #   SMTP_URL_SECURITY=smtps://security%40mail.example.com:pass@smtp.example.com:465
+      #   SMTP_FROM_SECURITY=Docurama Security <security@mail.example.com>
+      - SMTP_URL_INVITES=${SMTP_URL_INVITES:-}
+      - SMTP_FROM_INVITES=${SMTP_FROM_INVITES:-}
+      - SMTP_URL_NOTIFICATIONS=${SMTP_URL_NOTIFICATIONS:-}
+      - SMTP_FROM_NOTIFICATIONS=${SMTP_FROM_NOTIFICATIONS:-}
+      - SMTP_URL_RECEIPTS=${SMTP_URL_RECEIPTS:-}
+      - SMTP_FROM_RECEIPTS=${SMTP_FROM_RECEIPTS:-}
+      - SMTP_URL_REMINDERS=${SMTP_URL_REMINDERS:-}
+      - SMTP_FROM_REMINDERS=${SMTP_FROM_REMINDERS:-}
+      - SMTP_URL_SECURITY=${SMTP_URL_SECURITY:-}
+      - SMTP_FROM_SECURITY=${SMTP_FROM_SECURITY:-}
       # Canonical public origin for links built into outbound emails. Wins over
       # request-derived authority (Next standalone would otherwise use its
       # 0.0.0.0 bind address). Must be a bare origin, e.g. https://docurama.eu
@@ -66,6 +85,15 @@ services:
       # Seal certificate keys at rest (openssl rand -hex 32); required to import .p12 seals.
       - DOCURAMA_KEY_ENCRYPTION_KEY=${DOCURAMA_KEY_ENCRYPTION_KEY:-}
       - PUBLIC_VERIFY_URL=${PUBLIC_VERIFY_URL:-}
+      # Dedicated installations (private_cloud / selfhost) are invitation-only
+      # with a single tenant; unset = saas with public registration.
+      - DOCURAMA_DEPLOYMENT_MODE=${DOCURAMA_DEPLOYMENT_MODE:-}
+      - DOCURAMA_PUBLIC_REGISTRATION=${DOCURAMA_PUBLIC_REGISTRATION:-}
+      # Cloudflare Turnstile on public forms (fail-closed once set; the site key
+      # is a build arg above).
+      - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # SSO transaction-cookie secret (>= 32 random chars); SSO is unavailable without it.
+      - SSO_TXN_SECRET=${SSO_TXN_SECRET:-}
       # SMTP delivery (unset = outbox-only mode, mail stays QUEUED + inspectable).
       #   smtp://user:pass@relay.example.com:587 or smtps://…:465
       # With the mail profile below, the one-liner is:

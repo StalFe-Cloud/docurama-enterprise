@@ -150,14 +150,15 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             fields: e.fields ? JSON.parse(e.fields) : [],
           },
           tenantName: e.tenant.name,
-          // Owner-only: personal signing links for pending signers. The list
-          // endpoints keep publicRecipient (tokens stripped); only the
-          // envelope owner — this query is tenant-scoped — sees these, so
-          // they can re-share a link or hand it off via QR.
+          // Self-scoped: a signing link is the signer's private credential. It
+          // is returned only for the caller's OWN pending recipient row (email
+          // match), so senders and workspace members can never see, copy or QR
+          // another person's link. Other signers get theirs by invitation mail.
           recipients: e.recipients.map((r) => ({
             ...publicRecipient(r),
             signLink:
               r.role !== "CC" && // a CC receives the completed copy — there is nothing to sign
+              r.email.toLowerCase() === me.email.toLowerCase() &&
               ["SENT", "PARTIALLY_SIGNED"].includes(e.status) && ["PENDING", "DELIVERED"].includes(r.status)
                 ? `/sign/${r.accessToken}`
                 : null,

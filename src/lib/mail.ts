@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { db } from "@/lib/db";
 import { openSecret } from "@/lib/key-vault";
 import { isPublicAddress } from "@/lib/safe-webhook-http";
+import { categoryForTemplate, categoryFrom, categorySmtpMode, hasCategorySmtp, parseMailSender } from "@/lib/mail-identities";
 
 export const MAX_MAIL_ATTEMPTS = 10;
 const MAIL_LEASE_MS = 90_000;
@@ -172,6 +173,18 @@ export async function workspaceSmtp(tenantId: string): Promise<WorkspaceSmtp | n
   return { mode: { configured: true, url, tls: n.smtpSecure }, from: n.smtpFrom };
 }
 
+/** Per-message visible reference: unique per outbox row, so every email's body
+ * is distinct (defeats duplicate-content filtering) and recipients get a
+ * support handle. */
+export const emailRef = (id: string) => id.slice(-8).toUpperCase();
+
+function appendEmailRefHtml(html: string, ref: string): string {
+  const line = `<p style="margin:12px 0 0;font-size:11px;color:#94a3b8">Email ID: ${ref}</p>`;
+  return /<\/body\s*>\s*<\/html\s*>\s*$/i.test(html)
+    ? html.replace(/<\/body\s*>\s*<\/html\s*>\s*$/i, `${line}</body></html>`)
+    : html + line;
+}
+
 /** A dedicated transport lets a deadline close only this message's connection. */
 export async function sendViaSmtp(mode: Extract<SmtpMode, { configured: true }>, msg: OutboxMessage, opts: { address?: string } = {}): Promise<void> {
   const secure = mode.url.protocol === "smtps:";
@@ -183,12 +196,18 @@ export async function sendViaSmtp(mode: Extract<SmtpMode, { configured: true }>,
     connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 15_000,
     pool: false,
   });
+  const ref = emailRef(msg.id);
+  // Message-ID on the sender's own domain (not a pseudo-host); stable per row
+  // so receiving servers dedupe at-least-once retries.
+  const domain = parseMailSender(msg.fromEmail)?.domain ?? "outbox.docurama";
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      transporter.sendMail({ from: msg.fromEmail, to: msg.toEmail, subject: msg.subject, text: msg.bodyText,
-        ...(msg.bodyHtml ? { html: msg.bodyHtml } : {}), ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
-        messageId: `<${msg.id}@outbox.docurama>` }),
+      transporter.sendMail({ from: msg.fromEmail, to: msg.toEmail, subject: msg.subject, text: `${msg.bodyText}
+
+Email ID: ${ref}`,
+        ...(msg.bodyHtml ? { html: appendEmailRefHtml(msg.bodyHtml, ref) } : {}), ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        messageId: `<${msg.id}@${domain}>`, headers: { "X-Entity-Ref-ID": msg.id } }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => { transporter.close(); reject(new Error("SMTP delivery deadline exceeded")); }, SEND_DEADLINE_MS);
       }),
@@ -206,7 +225,9 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
   // Workspaces with their own relay send even when the platform has none. A
   // relay is only used once its settings passed a test (Settings > Notifications).
   const ownRelay = (await db.notificationSettings.findMany({ where: { smtpHost: { not: null }, smtpLastTestStatus: "OK" }, select: { tenantId: true } })).map((n) => n.tenantId);
-  if (!mode.configured && !ownRelay.length) return { mode: "outbox-only", processed: 0, sent: 0, failed: 0, deferred: 0 };
+  // Purpose mailboxes (SMTP_URL_<CATEGORY>) also send without a generic relay.
+  const categoryRelays = hasCategorySmtp();
+  if (!mode.configured && !ownRelay.length && !categoryRelays) return { mode: "outbox-only", processed: 0, sent: 0, failed: 0, deferred: 0 };
   const now = new Date();
   const unclaimed = { OR: [{ claimUntil: null }, { claimUntil: { lte: now } }] };
   await db.mailOutbox.updateMany({ where: { status: "QUEUED", attempts: { gte: MAX_MAIL_ATTEMPTS }, ...unclaimed },
@@ -214,11 +235,17 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
   const due = { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] };
   const candidates = await db.mailOutbox.findMany({ where: {
     status: "QUEUED", attempts: { lt: MAX_MAIL_ATTEMPTS }, AND: [due, unclaimed],
-    ...(mode.configured ? {} : { tenantId: { in: ownRelay } }),
+    ...(mode.configured || categoryRelays ? {} : { tenantId: { in: ownRelay } }),
   }, orderBy: { createdAt: "asc" }, take: Math.max(0, Math.min(limit, 100)) });
   const relays = new Map<string, WorkspaceSmtp | null>();
   const result: ProcessOutboxResult = { mode: "smtp", processed: 0, sent: 0, failed: 0, deferred: 0 };
   for (const row of candidates) {
+    // Workspace relay first (below); otherwise a category with its own
+    // SMTP_URL_<CATEGORY> rides that mailbox, else the generic relay. A row
+    // with no usable transport stays QUEUED and unclaimed.
+    const category = categoryForTemplate(row.template);
+    const categoryMode = categorySmtpMode(category);
+    if (!mode.configured && !categoryMode && !(row.tenantId && ownRelay.includes(row.tenantId))) continue;
     const claimToken = randomUUID();
     const claimedAt = new Date();
     const claimed = await db.mailOutbox.updateMany({ where: {
@@ -242,6 +269,10 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
       if (relay) {
         const address = await vetSmtpHost(relay.mode.url.hostname, Number(relay.mode.url.port));
         await sendViaSmtp(relay.mode, { ...row, fromEmail: relay.from }, { address });
+      } else if (categoryMode) {
+        // A category From applies only on its own transport — leaving through
+        // another mailbox's login would break SPF/DKIM alignment.
+        await sendViaSmtp(categoryMode, { ...row, fromEmail: categoryFrom(category) ?? row.fromEmail });
       } else if (mode.configured) {
         await sendViaSmtp(mode, row);
       } else {

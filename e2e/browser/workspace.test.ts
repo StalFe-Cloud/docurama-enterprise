@@ -23,7 +23,7 @@
  * Run: bun test e2e/browser/workspace.test.ts   (needs a server + fresh seed)
  */
 
-import { afterAll, beforeAll, describe, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser } from "playwright";
 import {
   clickByName, clickText, closeBrowser, goto, launchBrowser,
@@ -123,7 +123,7 @@ describe("workspace and signer surfaces", () => {
     }));
 
   /* ── sign-link-handoff.yaml ────────────────────────────────────────────── */
-  flow("envelope detail offers per-signer link copy and QR handoff", async (b) =>
+  flow("envelope detail keeps other signers' links private", async (b) =>
     withPage(b, async (page) => {
       await signIn(page);
       await clickByName(page, /Documents/);
@@ -131,15 +131,12 @@ describe("workspace and signer surfaces", () => {
 
       await clickText(page, /E2E Fixture — Mutual NDA/);
       await seeText(page, "Signers");
-
-      // Both are icon buttons whose aria-label is the addressable name.
-      for (const label of [
-        "Copy signing link for Fixture Signer",
-        "Show signing QR for Fixture Signer",
-      ]) {
-        await page.getByRole("button", { name: label }).first()
-          .waitFor({ state: "visible", timeout: 15_000 });
-      }
+      // The signing link is each signer's private credential. Nobody — not
+      // even the sender — may copy or QR another person's link; the invitation
+      // email is its only delivery channel. The drawer offers no such surface.
+      await seeText(page, /only your own link is shown here/);
+      expect(await page.getByRole("button", { name: "Copy signing link for Fixture Signer" }).count()).toBe(0);
+      expect(await page.getByRole("button", { name: /Show signing QR for Fixture Signer/ }).count()).toBe(0);
     }));
 
   /* ── envelope-send.yaml ────────────────────────────────────────────────── */

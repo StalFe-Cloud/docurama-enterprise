@@ -477,7 +477,7 @@ export function UserDocuments() {
                                 aria-label={`Copy signing link for ${r.name}`} title="Copy signing link"
                                 onClick={() => {
                                   navigator.clipboard.writeText(`${window.location.origin}${r.signLink}`).then(
-                                    () => toast.success("Signing link copied — it opens as this signer"),
+                                    () => toast.success("Your signing link copied — it opens as you"),
                                     () => toast.error("Could not copy the link"),
                                   );
                                 }}
@@ -495,7 +495,7 @@ export function UserDocuments() {
                   ))}
                 </ol>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Signing links are unique per recipient - tokens are never shared between signers.
+                  Signing links are private credentials: only your own link is shown here — every other signer receives theirs by email.
                 </p>
               </section>
 

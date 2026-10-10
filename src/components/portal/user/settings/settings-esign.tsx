@@ -41,6 +41,7 @@ type EsignData = {
     allowMultipleSignatures: boolean; flattenFormFields: boolean; filenameFormat: string;
     sealOnCompletion: boolean; requireReauth: boolean; signatureLevel: string;
     part11Mode: boolean; consentText: string | null; consentVersion: string;
+    defaultSignerAuth?: string;
   };
 };
 
@@ -528,6 +529,7 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
     sealOnCompletion: prefs.sealOnCompletion,
     filenameFormat: prefs.filenameFormat,
     signatureLevel: prefs.signatureLevel,
+    defaultSignerAuth: prefs.defaultSignerAuth ?? "EMAIL",
   });
   const formatCheck = validateFilenameFormat(form.filenameFormat);
 
@@ -571,6 +573,21 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="signer-auth">Default signer verification</Label>
+            <Select value={form.defaultSignerAuth} onValueChange={(v) => setForm({ ...form, defaultSignerAuth: v })}>
+              <SelectTrigger id="signer-auth" className="h-11"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="EMAIL">Email link only - no second factor</SelectItem>
+                <SelectItem value="EMAIL_OTP">Email link + email one-time code</SelectItem>
+                <SelectItem value="SMS_OTP">Email link + SMS one-time code (needs an SMS gateway)</SelectItem>
+                <SelectItem value="EMAIL_AND_SMS_OTP">Email link + email and SMS codes (needs an SMS gateway)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Applies when the sender does not choose per signer. With Part 11 mode or re-authentication on, signers always need a code (or a matching signed-in account), whatever this default.
+            </p>
           </div>
         </div>
 
@@ -624,7 +641,7 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
 
         <div className="flex items-center justify-between border-t pt-4">
           <p className="text-xs text-muted-foreground">
-            {prefs.part11Mode ? "21 CFR Part 11 mode is ON (Settings → Account) - re-authentication and consent apply." : "Part 11 mode is off - enable it in Settings → Account for life-sciences workflows."}
+            {prefs.part11Mode ? "21 CFR Part 11 mode is ON (Settings → Account) - signers verify with a one-time code or a matching signed-in account, and consent applies." : "Part 11 mode is off - enable it in Settings → Account for life-sciences workflows."}
           </p>
           <Button
             className="h-11"

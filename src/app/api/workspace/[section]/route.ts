@@ -11,6 +11,8 @@ import { dispatchEnvelopeEvent } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
 import { EnvelopeQuotaError, currentAllowance, envelopeDeniedMessage, reserveEnvelopeAllowance } from "@/lib/billing";
 import { requestOrigin } from "@/lib/onboarding";
+import { parseSignerAuthMethod } from "@/lib/signing-policy";
+import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -224,10 +226,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       case "envelopes": {
         if (op === "send") {
           const title = String(data.title ?? "").trim();
-          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string }[]) : [];
+          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string; verification?: unknown }[]) : [];
           if (!title) return jsonError("Document title is required");
           const valid = recipients.filter((r) => r.email && String(r.email).includes("@"));
           if (valid.length === 0) return jsonError("At least one valid recipient email is required");
+          // Per-signer verification from Manage Signers; omitted = workspace default.
+          if (valid.some((r) => parseSignerAuthMethod(r.verification) === null)) return jsonError("Unknown verification method for a recipient");
           const allowance = await currentAllowance(tenantId!);
           const tenant = await db.tenant.findUnique({ where: { id: tenantId! } });
           if (allowance.used >= allowance.total) {
@@ -283,6 +287,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             });
             // WS9b: signing tokens are cryptographically random, not derived from
             // the envelope id. Each token is 32 bytes of entropy encoded as base64url.
+            const methods = await resolveRecipientAuthMethods(tx, tenantId!, valid.map((r) => ({
+              role: r.role === "CC" ? "CC" : "SIGNER", verification: parseSignerAuthMethod(r.verification) ?? undefined,
+            }))).catch((error) => { throw error instanceof SignerAuthError ? jsonError(error.message, error.status) : error; });
             const tokens = valid.map(() => randomBytes(32).toString("base64url"));
             await tx.recipient.createMany({
               data: valid.map((r, i) => ({
@@ -290,6 +297,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 name: String(r.name ?? r.email),
                 email: String(r.email).toLowerCase(),
                 role: r.role === "CC" ? "CC" : "SIGNER",
+                authMethod: methods[i],
                 order: i + 1,
                 status: "PENDING",
                 accessToken: tokens[i],

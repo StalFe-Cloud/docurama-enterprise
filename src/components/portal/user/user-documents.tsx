@@ -30,6 +30,11 @@ import {
 } from "@/components/ui/popover";
 
 type Recipient = { id: string; name: string; email: string; role: string; status: string; order: number; authMethod: string; signedAt: string | null; signLink?: string | null };
+
+const AUTH_METHOD_LABELS: Record<string, string> = {
+  EMAIL: "email link", EMAIL_OTP: "email link + email code", SMS_OTP: "email link + SMS code",
+  EMAIL_AND_SMS_OTP: "email link + email and SMS codes",
+};
 type EnvelopeRow = {
   id: string; publicCode: string; title: string; status: string; createdAt: string;
   createdBy: string; sealedAt: string | null; conformanceLevel: string | null; sha256: string | null;
@@ -183,7 +188,7 @@ export function UserDocuments() {
   const send = useMutation<
     { ok: boolean; message: string },
     ApiError,
-    { fields?: PlacedField[]; recipients?: { name: string; email: string }[]; title?: string } | void
+    { fields?: PlacedField[]; recipients?: { name: string; email: string; verification?: string }[]; title?: string } | void
   >({
     mutationFn: (override) =>
       apiPost<{ ok: boolean; message: string }>("/api/workspace/envelopes", {
@@ -464,7 +469,7 @@ export function UserDocuments() {
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{r.name}</p>
                           <p className="truncate text-xs text-muted-foreground">
-                            {r.email} · {r.authMethod === "SMS" ? "SMS verification" : "email verification"}
+                            {r.email} · {r.role === "CC" ? "copy" : AUTH_METHOD_LABELS[r.authMethod] ?? "email link"}
                           </p>
                         </div>
                       </div>
@@ -765,7 +770,7 @@ export function UserDocuments() {
           onSend={(placedFields, builderRecipients, currentTitle) => {
             send.mutate({
               fields: placedFields,
-              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email })),
+              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email, verification: r.verification })),
               title: currentTitle,
             });
           }}

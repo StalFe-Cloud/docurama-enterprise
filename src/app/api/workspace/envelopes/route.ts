@@ -12,6 +12,8 @@ import { foldForSearch } from "@/lib/search";
 import { requestClientIp } from "@/lib/request-metadata";
 import { GET as workspaceGet } from "../[section]/route";
 import { requestOrigin } from "@/lib/onboarding";
+import { parseSignerAuthMethod, type SignerAuthMethod } from "@/lib/signing-policy";
+import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 
 export const dynamic = "force-dynamic";
 /** Preserve the existing list contract while moving mutations to their own route. */
@@ -55,6 +57,9 @@ export async function POST(req: NextRequest) {
       if (!Array.isArray(data.recipients) || data.recipients.length === 0 || data.recipients.length > 500) {
         return jsonError("Provide between 1 and 500 recipients per request");
       }
+      // Per-signer verification (EMAIL | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP);
+      // omitted means the workspace default.
+      const requested: Array<{ role: string; verification?: SignerAuthMethod }> = [];
       const recipients = data.recipients.map((value: unknown) => {
         if (!value || typeof value !== "object" || Array.isArray(value)) throw jsonError("Invalid recipient");
         const item = value as Record<string, unknown>;
@@ -63,7 +68,11 @@ export async function POST(req: NextRequest) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !name || name.length > 200) {
           throw jsonError("Every recipient must have a valid email and name");
         }
-        return { name, email, role: item.role === "CC" ? "CC" : "SIGNER" };
+        const verification = parseSignerAuthMethod(item.verification);
+        if (verification === null) throw jsonError("Unknown verification method for a recipient");
+        const role = item.role === "CC" ? "CC" : "SIGNER";
+        requested.push({ role, verification });
+        return { name, email, role };
       });
       if (!recipients.some((item) => item.role === "SIGNER")) return jsonError("At least one signer is required");
       const documentId = typeof data.documentId === "string" && data.documentId ? data.documentId : undefined;
@@ -91,9 +100,12 @@ export async function POST(req: NextRequest) {
         if (template) await tx.template.update({ where: { id: template.id }, data: {
           usageCount: { increment: 1 }, lastUsedAt: now,
         } });
+        const methods = await resolveRecipientAuthMethods(tx, tenantId, requested).catch((error) => {
+          throw error instanceof SignerAuthError ? jsonError(error.message, error.status) : error;
+        });
         const tokens = recipients.map(() => randomBytes(32).toString("base64url"));
         await tx.recipient.createMany({ data: recipients.map((item, index) => ({
-          envelopeId: created.id, ...item, order: index + 1, status: "PENDING", accessToken: tokens[index],
+          envelopeId: created.id, ...item, authMethod: methods[index], order: index + 1, status: "PENDING", accessToken: tokens[index],
         })) });
         await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me },
           recipients.map((item, index) => ({ ...item, accessToken: tokens[index] })), { origin, createdAt: now });

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
+import { SIGN_SESSION_COOKIE, maskEmail, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
 import { PublicSign, type SignBrand, type SignPageState } from "@/components/marketing/public-sign";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +33,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
       envelope: {
         include: {
           recipients: { orderBy: { order: "asc" } },
-          tenant: { select: { name: true } },
+          tenant: { select: { name: true, esignPrefs: { select: { requireReauth: true, part11Mode: true } } } },
           template: { select: { bodyMarkdown: true, sourceNotes: true } },
           document: { select: { filename: true, pageCount: true, sha256: true } },
           createdBy: { select: { email: true } },
@@ -93,6 +96,18 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         tenantName: env.tenant.name, aheadName: ahead.name,
         document,
       };
+    } else if (await needsVerification(recipient.id, recipient.authMethod, env.tenant.esignPrefs)) {
+      // Second factor: the link alone never reaches the signing form. An
+      // account whose email matches the recipient gets a one-click path;
+      // everyone else verifies with an emailed or SMS code. No signup needed.
+      const me = await getSessionUser().catch(() => null);
+      const accountName = me && me.email.toLowerCase() === recipient.email.toLowerCase()
+        ? ([me.firstName, me.lastName].filter(Boolean).join(" ") || me.email) : null;
+      state = {
+        phase: "verify", title: env.title, code: env.publicCode, tenantName: env.tenant.name,
+        recipientName: recipient.name, maskedEmail: maskEmail(recipient.email),
+        channels: methodChannels(effectiveSignerAuthMethod(recipient.authMethod, env.tenant.esignPrefs)), accountName,
+      };
     } else {
       // Anti-phishing trust signal: when the sender's email domain is
       // DNS-TXT-verified for this workspace, the signer sees it next to the
@@ -137,4 +152,13 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
   }
 
   return <PublicSign token={token} state={state} brand={brand} />;
+}
+
+/** True while the recipient's method demands a second factor that this
+ * browser's signing session (HttpOnly cookie) does not yet satisfy. */
+async function needsVerification(recipientId: string, authMethod: string, prefs: { requireReauth: boolean; part11Mode: boolean } | null): Promise<boolean> {
+  const method = effectiveSignerAuthMethod(authMethod, prefs);
+  if (method === "EMAIL") return false;
+  const session = await readSignerSession(recipientId, (await cookies()).get(SIGN_SESSION_COOKIE)?.value);
+  return !session || !sessionSatisfies(method, session.channels);
 }

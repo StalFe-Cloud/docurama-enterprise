@@ -27,6 +27,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -46,6 +47,8 @@ export type SignPageState =
   | { phase: "cc"; title: string; code: string; tenantName: string; recipientName: string }
   | { phase: "signed"; title: string; code: string; tenantName: string; recipientName: string; sealed: boolean; hasDocument?: boolean; document: SignDocument | null }
   | { phase: "completed"; title: string; code: string; tenantName: string }
+  | { phase: "verify"; title: string; code: string; tenantName: string; recipientName: string;
+      maskedEmail: string; channels: Array<"EMAIL" | "SMS">; accountName: string | null }
   | { phase: "wait"; title: string; code: string; tenantName: string; aheadName: string; document: SignDocument | null }
   | {
       phase: "active";
@@ -112,7 +115,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   // First open of an active link records VIEWED + DELIVERED (idempotent
   // server-side: only fires for PENDING recipients).
   useEffect(() => {
-    if (viewed.current || state.phase !== "active") return;
+    if (viewed.current || (state.phase !== "active" && state.phase !== "verify")) return;
     viewed.current = true;
     fetch(`/api/sign/${encodeURIComponent(token)}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -125,7 +128,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; sealed?: boolean };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; sealed?: boolean } & Record<string, unknown>;
     if (!res.ok) throw new Error(body.error ?? `Request failed (HTTP ${res.status})`);
     return body;
   };
@@ -323,6 +326,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             </CardContent>
           </Card>
         )}
+
+        {/* ── identity verification (one-time code / account match) ────── */}
+        {state.phase === "verify" && <VerifyGate state={state} post={post} />}
 
         {/* ── waiting for earlier signer ───────────────────────────────── */}
         {state.phase === "wait" && (
@@ -612,5 +618,152 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
         </div>
       </footer>
     </div>
+  );
+}
+
+/** Second-factor gate before the signing form. The private link proves the
+ * recipient received the email; this proves it is really them: a one-time
+ * code (email and/or SMS, per the sender's selection) or, for account holders
+ * whose email matches, a one-click verified account session. Recipients never
+ * need to create an account. */
+function VerifyGate({ state, post }: {
+  state: Extract<SignPageState, { phase: "verify" }>;
+  post: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+}) {
+  const [channel, setChannel] = useState<"EMAIL" | "SMS">(state.channels[0] ?? "EMAIL");
+  const [done, setDone] = useState<Array<"EMAIL" | "SMS">>([]);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [masked, setMasked] = useState(state.maskedEmail);
+  const [cooldown, setCooldown] = useState(0);
+  const [busy, setBusy] = useState<"send" | "verify" | "account" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const pick = (next: "EMAIL" | "SMS") => { setChannel(next); setSent(false); setCode(""); setError(null); setCooldown(0); };
+
+  const send = async () => {
+    setBusy("send"); setError(null);
+    try {
+      const result = await post({ op: "otp-request", channel, phone: channel === "SMS" ? phone.trim() : undefined });
+      setSent(true); setCode("");
+      if (typeof result.maskedDestination === "string") setMasked(result.maskedDestination);
+      setCooldown(60);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not send the code"); }
+    finally { setBusy(null); }
+  };
+
+  const verify = async () => {
+    setBusy("verify"); setError(null);
+    try {
+      const result = await post({ op: "otp-verify", code });
+      const pending = Array.isArray(result.pending) ? result.pending as Array<"EMAIL" | "SMS"> : [];
+      if (pending.length) {
+        // Email + SMS: one channel verified, the other still to go.
+        setDone((d) => [...d, channel]); pick(pending[0]); setBusy(null);
+        return;
+      }
+      // The signing session is an HttpOnly cookie; a reload re-resolves the
+      // server state with the full signing form.
+      window.location.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null); }
+  };
+
+  const verifyAccount = async () => {
+    setBusy("account"); setError(null);
+    try {
+      await post({ op: "verify-as-account" });
+      window.location.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null); }
+  };
+
+  const both = state.channels.length > 1;
+  return (
+    <Card className="mx-auto max-w-lg text-center">
+      <CardContent className="space-y-5 p-8">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft">
+          <ShieldCheck className="h-7 w-7 text-primary" aria-hidden />
+        </span>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold">Verify it&apos;s you</h1>
+          <p className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">{state.recipientName}</span>, {state.tenantName} requires identity
+            verification before you sign <span className="font-medium text-foreground">{state.title}</span>. No account is needed.
+          </p>
+        </div>
+
+        {state.accountName && done.length === 0 && (
+          <>
+            <Button data-testid="account-verify" className="w-full" onClick={verifyAccount} disabled={busy !== null}>
+              {busy === "account" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <BadgeCheck className="h-4 w-4" aria-hidden />}
+              Continue as {state.accountName}
+            </Button>
+            <p className="text-xs text-muted-foreground">or verify with a one-time code below</p>
+          </>
+        )}
+
+        {both && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">This document needs both an email code and an SMS code.</p>
+            <div className="flex justify-center gap-2" role="radiogroup" aria-label="Verification channel">
+              {(["EMAIL", "SMS"] as const).map((c) => (
+                <Button key={c} type="button" size="sm" role="radio" aria-checked={channel === c}
+                  variant={channel === c ? "default" : "outline"} disabled={done.includes(c) || busy !== null} onClick={() => pick(c)}>
+                  {done.includes(c) && <CheckCircle2 className="h-4 w-4" aria-hidden />}
+                  {c === "EMAIL" ? "Email code" : "SMS code"}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {channel === "SMS" && !sent && (
+          <div className="space-y-2 text-left">
+            <Label htmlFor="otp-phone">Mobile number (international format)</Label>
+            <Input id="otp-phone" inputMode="tel" autoComplete="tel" placeholder="+33612345678"
+              value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </div>
+        )}
+
+        {!sent ? (
+          <Button data-testid="otp-send" className="w-full" onClick={send}
+            disabled={busy !== null || (channel === "SMS" && phone.trim().length < 8)}>
+            {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />}
+            {channel === "EMAIL" ? `Email a code to ${state.maskedEmail}` : "Text me a code"}
+          </Button>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Code sent to <span className="font-medium text-foreground">{masked}</span>
+            </p>
+            <div className="flex justify-center" data-testid="otp-input">
+              <InputOTP maxLength={6} value={code} onChange={setCode} aria-label="One-time code">
+                <InputOTPGroup>
+                  {[0, 1, 2, 3, 4, 5].map((slot) => <InputOTPSlot key={slot} index={slot} />)}
+                </InputOTPGroup>
+              </InputOTP>
+            </div>
+            <Button data-testid="otp-verify" className="w-full" onClick={verify} disabled={busy !== null || code.length < 6}>
+              {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Verifying…</> : "Verify and continue"}
+            </Button>
+            <Button variant="ghost" size="sm" className="w-full" onClick={send} disabled={busy !== null || cooldown > 0}>
+              {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend code"}
+            </Button>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

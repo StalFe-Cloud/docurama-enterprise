@@ -144,6 +144,8 @@ bun test e2e/blog.test.ts e2e/storage-config.test.ts e2e/docintel.test.ts e2e/se
 bun test e2e/notifications.test.ts || { echo "!! envelope email and reminder tests failed"; exit 1; }
 # Own invocation: it mocks db and nodemailer module-wide.
 bun test e2e/mail-identity.test.ts || { echo "!! purpose mailbox and Message-ID tests failed"; exit 1; }
+# Own invocation: it replaces fetch to stub the SMS provider.
+bun test e2e/signer-auth.test.ts || { echo "!! signer verification tests failed"; exit 1; }
 bun test e2e/fields.test.ts || { echo "!! signer field tests failed"; exit 1; }
 if [[ "${E2E_SKIP_API:-0}" != "1" ]]; then
   echo "── e2e: API-layer + evidence-layer + transparency-layer + MCP + visual tests"

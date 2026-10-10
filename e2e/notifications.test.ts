@@ -111,7 +111,7 @@ async function envelope(opts: { signers?: number; cc?: boolean; contractText?: s
 
 async function sign(token: string, name: string) {
   const res = await signRoute.POST(new NextRequest(`https://app.docurama.test/api/sign/${token}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "sign", name }),
+    method: "POST", headers: { "content-type": "application/json", host: "app.docurama.test" }, body: JSON.stringify({ op: "sign", name }),
   }), { params: Promise.resolve({ token }) });
   expect(res.status).toBe(200);
 }
@@ -194,7 +194,7 @@ describe("sender alerts and signed copies", () => {
     await sign(e.recipients[0].accessToken!, "Camille Laurent");
     expect(await db.mailOutbox.count({ where: { toEmail: sender.email } })).toBe(before);
     const res = await signRoute.POST(new NextRequest(`https://app.docurama.test/api/sign/${e.recipients[1].accessToken}`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "decline", reason: "Clause 4 to revise" }),
+      method: "POST", headers: { "content-type": "application/json", host: "app.docurama.test" }, body: JSON.stringify({ op: "decline", reason: "Clause 4 to revise" }),
     }), { params: Promise.resolve({ token: e.recipients[1].accessToken! }) });
     expect(res.status).toBe(200);
     const [declined] = await db.mailOutbox.findMany({ where: { toEmail: sender.email, template: "DECLINED_NOTICE" }, orderBy: { createdAt: "desc" }, take: 1 });

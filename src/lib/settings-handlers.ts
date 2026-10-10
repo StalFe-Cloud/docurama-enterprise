@@ -18,6 +18,9 @@ import { describeSealIdentity, openPkcs12 } from "@/lib/seal-identity";
 import { KeyVaultError, keyVaultConfigured, sealSecret } from "@/lib/key-vault";
 import { verifySendingDomain, checkEmailPosture } from "@/lib/dns-check";
 import { providerByKey } from "@/lib/sms-providers";
+import { SUPPORTED_SMS_PROVIDERS, sendSmsThroughGateway, smsGatewayReady } from "@/lib/sms";
+import { methodNeedsSms, parseSignerAuthMethod } from "@/lib/signing-policy";
+import { normalizePhone } from "@/lib/signer-auth";
 import { MCP_DEFAULT_TOOLS, mcpToolsCatalogue } from "@/lib/mcp";
 import { WEBHOOK_EVENTS } from "@/lib/api-reference";
 import { assertSafeWebhookUrl } from "@/lib/webhooks";
@@ -231,6 +234,7 @@ export async function getSettingsSection(
           requireReauth: prefs.requireReauth,
           signatureLevel: prefs.signatureLevel,
           part11Mode: prefs.part11Mode,
+          defaultSignerAuth: prefs.defaultSignerAuth,
           consentText: prefs.consentText,
           consentVersion: prefs.consentVersion,
         },
@@ -1020,30 +1024,44 @@ export async function postSettingsOp(
     const check = validateFilenameFormat(format);
     if (!check.ok) return jsonError(check.error ?? "Invalid filename format");
     const signatureLevel = ["simple", "advanced", "qualified"].includes(String(data.signatureLevel)) ? String(data.signatureLevel) : "advanced";
+    // Part 11, re-authentication and the consent text belong to Settings →
+    // Account (op part11.save). This form may omit them: an omitted field is
+    // kept, never reset — saving sealing preferences must not silently switch
+    // Part 11 enforcement off or wipe the signature agreement.
     const part11Mode = data.part11Mode === true;
     const consentText = String(data.consentText ?? "").trim();
     if (part11Mode && consentText.length < 40) {
       return jsonError("Part 11 mode requires a signature agreement text of at least 40 characters");
     }
+    // Default signer verification; omitted keeps the current default.
+    const defaultSignerAuth = parseSignerAuthMethod(data.defaultSignerAuth);
+    if (defaultSignerAuth === null) return jsonError("Unknown signer verification method");
+    if (defaultSignerAuth && methodNeedsSms(defaultSignerAuth)
+      && !smsGatewayReady(await db.smsGateway.findUnique({ where: { tenantId }, select: { provider: true, apiKey: true, status: true } }))) {
+      return jsonError("An SMS verification default needs an SMS gateway (Settings → SMS) with Twilio or Vonage first");
+    }
     await db.esignPreferences.upsert({
       where: { tenantId },
       update: {
+        ...(defaultSignerAuth ? { defaultSignerAuth } : {}),
         allowMultipleSignatures: data.allowMultipleSignatures !== false,
         flattenFormFields: data.flattenFormFields !== false,
         filenameFormat: format,
         sealOnCompletion: data.sealOnCompletion !== false,
-        requireReauth: data.requireReauth === true,
+        ...(data.requireReauth !== undefined ? { requireReauth: data.requireReauth === true } : {}),
         signatureLevel,
-        part11Mode,
-        consentText: consentText || null,
+        ...(data.part11Mode !== undefined ? { part11Mode } : {}),
+        ...(data.consentText !== undefined ? { consentText: consentText || null } : {}),
         updatedAt: new Date(),
       },
-      create: { tenantId, filenameFormat: format, signatureLevel, part11Mode, consentText: consentText || null },
+      create: { tenantId, filenameFormat: format, signatureLevel, part11Mode, consentText: consentText || null,
+        ...(defaultSignerAuth ? { defaultSignerAuth } : {}) },
     });
     await audit({
       actor, actorRole: me.role, action: "esign_settings.updated", resource: `tenant:${me.tenantSlug}`,
       tenantName: me.tenantName,
-      detail: `filename=${format} · level=${signatureLevel} · Part 11 ${part11Mode ? "on" : "off"}`,
+      detail: `filename=${format} · level=${signatureLevel}` + (data.part11Mode !== undefined ? ` · Part 11 ${part11Mode ? "on" : "off"}` : "") +
+        (defaultSignerAuth ? ` · signer verification ${defaultSignerAuth}` : ""),
     });
     return jsonOk({ ok: true, message: "Digital signature preferences saved" });
   }
@@ -1280,12 +1298,24 @@ export async function postSettingsOp(
     if (!gateway || !(gateway.apiKey || gateway.whatsappApiKey)) return jsonError("Save gateway credentials first");
     const to = String(data.to ?? "").trim();
     if (!/^\+?[1-9]\d{6,14}$/.test(to.replace(/[\s-]/g, ""))) return jsonError("Enter an international phone number");
-    await db.smsGateway.update({ where: { tenantId }, data: {
-      lastTestAt: new Date(), lastTestStatus: "CONFIGURATION_ONLY", lastTestTo: to, status: "configured",
-    } });
-    return jsonOk({ ok: true, configurationOnly: true, delivered: false,
-      message: "Configuration saved. No SMS or WhatsApp message was sent; delivery has not been verified.",
-    });
+    if (!SUPPORTED_SMS_PROVIDERS.includes(gateway.provider)) {
+      await db.smsGateway.update({ where: { tenantId }, data: {
+        lastTestAt: new Date(), lastTestStatus: "CONFIGURATION_ONLY", lastTestTo: to, status: "configured",
+      } });
+      return jsonOk({ ok: true, configurationOnly: true, delivered: false,
+        message: "Configuration saved. No message was sent: this provider has no sending adapter yet (Twilio and Vonage do).",
+      });
+    }
+    // A real send through the adapter signer verification uses.
+    try {
+      await sendSmsThroughGateway(tenantId, normalizePhone(to)!, "Docurama: SMS gateway test. Signer verification codes will arrive like this.");
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : "SMS delivery failed").slice(0, 300);
+      await db.smsGateway.update({ where: { tenantId }, data: { lastTestAt: new Date(), lastTestTo: to, lastTestStatus: message, status: "error" } });
+      return jsonError(message, 502);
+    }
+    await db.smsGateway.update({ where: { tenantId }, data: { lastTestAt: new Date(), lastTestTo: to, lastTestStatus: "OK", status: "tested" } });
+    return jsonOk({ ok: true, delivered: true, message: "Test SMS accepted by the gateway." });
   }
 
   if (op === "create-key") {

@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { apiGet } from "@/lib/client";
 import { assignFieldsToSigners } from "@/lib/docintel/assign-signers";
@@ -32,6 +33,9 @@ export interface BuilderRecipient {
   name: string;
   email: string;
   role?: string;
+  /** Signer verification: EMAIL (private link only) | EMAIL_OTP | SMS_OTP |
+   * EMAIL_AND_SMS_OTP. Undefined falls back to the workspace default. */
+  verification?: string;
 }
 
 export interface PlacedField {
@@ -134,6 +138,14 @@ export function DocumentBuilder({
   onSend: (fields: PlacedField[], recipients: BuilderRecipient[], title: string) => void;
   isSending?: boolean;
 }) {
+  // Workspace default verification (Settings → eSignature); per-signer
+  // choices in Manage Signers override it.
+  const [defaultVerification, setDefaultVerification] = useState("EMAIL");
+  useEffect(() => {
+    apiGet<{ prefs?: { defaultSignerAuth?: string } }>("/api/workspace/settings-esign")
+      .then((data) => { if (data?.prefs?.defaultSignerAuth) setDefaultVerification(data.prefs.defaultSignerAuth); })
+      .catch(() => undefined);
+  }, []);
   const [builderRecipients, setBuilderRecipients] = useState<BuilderRecipient[]>(
     recipients && recipients.length > 0 ? recipients : [{ name: "Signer 1", email: "" }]
   );
@@ -802,6 +814,24 @@ export function DocumentBuilder({
                       }}
                       className="h-8 bg-slate-900 border-slate-700 text-xs text-white"
                     />
+                    <Select
+                      value={r.verification ?? defaultVerification}
+                      onValueChange={(value) => {
+                        const next = [...builderRecipients];
+                        next[idx] = { ...next[idx], verification: value };
+                        setBuilderRecipients(next);
+                      }}
+                    >
+                      <SelectTrigger className="col-span-2 h-8 bg-slate-900 border-slate-700 text-xs text-white" aria-label={`Verification for ${r.name || `Signer ${idx + 1}`}`}>
+                        <SelectValue placeholder="Verification" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="EMAIL">Email link only</SelectItem>
+                        <SelectItem value="EMAIL_OTP">Email link + email code</SelectItem>
+                        <SelectItem value="SMS_OTP">Email link + SMS code</SelectItem>
+                        <SelectItem value="EMAIL_AND_SMS_OTP">Email link + email and SMS codes</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   {builderRecipients.length > 1 && (
                     <Button
@@ -827,7 +857,7 @@ export function DocumentBuilder({
                 size="sm"
                 onClick={() => {
                   const newIdx = builderRecipients.length;
-                  setBuilderRecipients([...builderRecipients, { name: `Signer ${newIdx + 1}`, email: "" }]);
+                  setBuilderRecipients([...builderRecipients, { name: `Signer ${newIdx + 1}`, email: "", verification: defaultVerification }]);
                 }}
                 className="w-full h-8 gap-1.5 border-dashed border-slate-700 text-xs text-slate-300 hover:text-white hover:bg-slate-800"
               >

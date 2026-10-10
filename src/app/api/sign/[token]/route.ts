@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { jsonError, jsonOk } from "@/lib/serializers";
 import { SEAL_FORMAT, buildSealManifest, sealDigest, sealManifestJson } from "@/lib/seal";
@@ -6,7 +6,7 @@ import { pushAttestationForEnvelope } from "@/lib/attestation";
 import { appendSealCommitment } from "@/lib/transparency";
 import { timestampEnvelopeSeal } from "@/lib/tsa";
 import { sealEnvelopePdf } from "@/lib/signed-pdf";
-import { getSessionUser } from "@/lib/auth";
+import { getSessionUser, recordAudit } from "@/lib/auth";
 import { createHash } from "crypto";
 import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
@@ -15,6 +15,13 @@ import { queueCompletion, queueSenderAlert } from "@/lib/notify";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
 import { serializableTransaction } from "@/lib/transaction";
 import { requestOrigin } from "@/lib/onboarding";
+import { requestClientIp } from "@/lib/request-metadata";
+import { REALIZED_AUTH_LABELS, effectiveSignerAuthMethod, methodChannels, type RealizedAuthMethod } from "@/lib/signing-policy";
+import {
+  SIGN_SESSION_COOKIE, SignerAuthError, consumeSignerSessions, establishAccountSignerSession, issueSignerChallenge,
+  otpRequestAllowed, readSignerSession, realizedAuthMethod, sessionSatisfies, signSessionCookieAttributes, verifySignerChallenge,
+} from "@/lib/signer-auth";
+import { SmsDeliveryError } from "@/lib/sms";
 
 /** Signing tokens authenticate recipients; every state decision is re-read in
  * the same serializable transaction as its ledger entry and durable outbox.
@@ -90,7 +97,7 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
       recipients: true,
       document: { select: { sha256: true } },
       createdBy: { select: { email: true, firstName: true, lastName: true } },
-      tenant: { select: { status: true } },
+      tenant: { select: { status: true, esignPrefs: { select: { requireReauth: true, part11Mode: true } } } },
     } } },
   });
   if (!recipient) throw jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
@@ -101,6 +108,32 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
   if (recipient.role !== "SIGNER") throw jsonError("You receive a copy of this document. Only signers can sign it.", 409);
   return recipient;
 }
+
+/**
+ * Second factor before a signing mutation. The envelope's per-signer method,
+ * raised by the workspace floor (requireReauth / Part 11), decides whether the
+ * private link alone suffices; otherwise a verified signing session (OTP or a
+ * matching account) must accompany the request. Reads stay link-gated.
+ */
+async function verificationGate(token: string, rawSession: string | undefined): Promise<RealizedAuthMethod> {
+  const recipient = await db.recipient.findUnique({
+    where: { accessToken: token },
+    select: { id: true, authMethod: true, envelope: { select: { tenant: { select: { esignPrefs: { select: { requireReauth: true, part11Mode: true } } } } } } },
+  });
+  if (!recipient) throw jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
+  const method = effectiveSignerAuthMethod(recipient.authMethod, recipient.envelope.tenant.esignPrefs);
+  if (method === "EMAIL") return "EMAIL_LINK";
+  const session = await readSignerSession(recipient.id, rawSession);
+  if (!session || !sessionSatisfies(method, session.channels)) {
+    throw jsonError("Verify your identity before signing: request the code on this page and enter it.", 403);
+  }
+  return realizedAuthMethod(method, session.channels);
+}
+
+const withSessionCookie = (req: NextRequest, value: string) => new NextResponse(JSON.stringify({ ok: true }), {
+  status: 200,
+  headers: { "content-type": "application/json", "set-cookie": `${SIGN_SESSION_COOKIE}=${value}; ${signSessionCookieAttributes(req)}` },
+});
 
 function wakeWebhooks() {
   // The durable rows, not this best-effort wake-up, guarantee eventual work.
@@ -116,9 +149,66 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return jsonError("Invalid signing request", 400);
     const body = input as Record<string, unknown>;
     const op = body.op;
-    if (!["view", "sign", "decline"].includes(String(op))) return jsonError("Unknown operation", 400);
+    if (!["view", "sign", "decline", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
     const actionAt = new Date();
     const origin = requestOrigin(req);
+    const rawSession = req.cookies.get(SIGN_SESSION_COOKIE)?.value;
+
+    // ── Signer verification: second factor before any signing mutation ──
+    if (op === "otp-request" || op === "otp-verify" || op === "verify-as-account") {
+      try {
+        const recipient = await loadRecipient(db, token);
+        const envelope = recipient.envelope;
+        if (recipient.status === "SIGNED") return jsonError("You have already signed this document.", 409);
+        if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) return jsonError("This document can no longer be signed.", 409);
+        const method = effectiveSignerAuthMethod(recipient.authMethod, envelope.tenant.esignPrefs);
+        if (method === "EMAIL") return jsonError("This document does not require identity verification.", 400);
+
+        if (op === "otp-request") {
+          const ip = requestClientIp(req);
+          if (ip !== "unknown" && !otpRequestAllowed(`ip:${ip}`, 30)) return jsonError("Too many code requests. Please try again in a few minutes.", 429);
+          const allowed = methodChannels(method);
+          const asked = String(body.channel ?? "").toUpperCase();
+          const channel = allowed.length === 1 ? allowed[0] : asked === "SMS" ? "SMS" : "EMAIL";
+          if (!allowed.includes(channel)) return jsonError("That verification channel is not available for this document.", 400);
+          const result = await issueSignerChallenge(
+            { id: recipient.id, email: recipient.email, name: recipient.name, envelopeTitle: envelope.title, tenantId: envelope.tenantId },
+            channel, channel === "SMS" ? String(body.phone ?? "") : null,
+          );
+          return jsonOk({ ok: true, ...result, channel, channels: allowed });
+        }
+
+        if (op === "otp-verify") {
+          const result = await verifySignerChallenge(recipient.id, method, String(body.code ?? ""));
+          if ("pending" in result) return jsonOk({ ok: true, pending: result.pending });
+          return withSessionCookie(req, result.cookieValue);
+        }
+
+        // verify-as-account: a signed-in account whose email is this recipient's.
+        const me = await getSessionUser().catch(() => null);
+        if (!me) return jsonError("Sign in to your Docurama account to continue, or use a one-time code instead.", 401);
+        if (me.email.toLowerCase() !== recipient.email.toLowerCase()) {
+          return jsonError("The signed-in account does not match this signer's email address.", 403);
+        }
+        const prefs = envelope.tenant.esignPrefs;
+        if ((prefs?.requireReauth || prefs?.part11Mode) && !me.totpEnabled) {
+          return jsonError("This workspace requires two-factor authentication on your account, or a one-time code, before signing.", 403);
+        }
+        const cookie = await establishAccountSignerSession(recipient.id);
+        await recordAudit({
+          actor: `${me.firstName} ${me.lastName}`.trim() || me.email, actorRole: me.role, actorUserId: me.id, tenantId: envelope.tenantId,
+          action: "signer.verified_by_account", resource: `envelope:${envelope.publicCode}`, ip: requestClientIp(req),
+          detail: `Recipient ${recipient.email} verified through an authenticated account session`,
+        });
+        return withSessionCookie(req, cookie);
+      } catch (error) {
+        if (error instanceof Response) return error;
+        if (error instanceof SignerAuthError) return jsonError(error.message, error.status);
+        if (error instanceof SmsDeliveryError) return jsonError(error.message, 502);
+        console.error(`[sign ${String(op)}]`, error);
+        return jsonError("Verification failed. Please try again.", 500);
+      }
+    }
 
     if (op === "view") {
       const status = await serializableTransaction(async (tx) => {
@@ -146,7 +236,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     if (op === "decline") {
       const reason = String(body.reason ?? "").trim().slice(0, 500) || "No reason provided";
-      await serializableTransaction(async (tx) => {
+      // Declining ends the envelope for every party: it needs the same proof as signing.
+      await verificationGate(token, rawSession);
+      const declinedBy = await serializableTransaction(async (tx) => {
         const recipient = await loadRecipient(tx, token);
         const envelope = recipient.envelope;
         if (recipient.status === "SIGNED") throw jsonError("You have already signed this document - it can no longer be declined.", 409);
@@ -162,7 +254,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           recipient: { name: recipient.name, email: recipient.email }, reason,
         });
         await queueSenderAlert(tx, envelope, "declined", { origin, createdAt: actionAt, signerName: recipient.name, reason });
+        return recipient.id;
       });
+      await consumeSignerSessions(declinedBy);
       wakeWebhooks();
       return jsonOk({ ok: true, status: "DECLINED", envelopeStatus: "DECLINED" });
     }
@@ -175,6 +269,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!tokenOwner) return jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
     const adopted = await adoptedSignature(body, tokenOwner.email, name, font);
     if (adopted instanceof Response) return adopted;
+    const realized = await verificationGate(token, rawSession);
     const updated = await serializableTransaction(async (tx) => {
       const recipient = await loadRecipient(tx, token);
       const envelope = recipient.envelope;
@@ -220,7 +315,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       } });
       await tx.envelopeEvent.create({ data: {
         envelopeId: envelope.id, actor: recipient.name, action: "SIGNED", at: actionAt,
-        detail: `Signed by ${name} <${recipient.email}> via signing link (${adopted.method === "type" ? `${font} ` : ""}${METHOD_TEXT[adopted.method]}, SHA-256 ${adopted.sha256.slice(0, 12)}...)` +
+        detail: `Signed by ${name} <${recipient.email}> via ${REALIZED_AUTH_LABELS[realized]} (${adopted.method === "type" ? `${font} ` : ""}${METHOD_TEXT[adopted.method]}, SHA-256 ${adopted.sha256.slice(0, 12)}...)` +
           (mine.length ? `; completed ${mine.length} placed field(s)${filled.length ? `: ${filled.join(", ")}` : ""}` : ""),
       } });
       const all = await tx.recipient.findMany({ where: { envelopeId: envelope.id, role: "SIGNER" } });
@@ -279,8 +374,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       } else {
         await queueSenderAlert(tx, envelope, "signed", { origin, createdAt: actionAt, signerName: name });
       }
-      return { envelope: saved, sealed, signerCount };
+      return { envelope: saved, sealed, signerCount, recipientId: recipient.id };
     });
+    await consumeSignerSessions(updated.recipientId);
     wakeWebhooks();
 
     if (updated.sealed) {

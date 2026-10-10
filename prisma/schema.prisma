@@ -314,7 +314,7 @@ model Recipient {
   role        String    @default("SIGNER") // SIGNER | CC | APPROVER
   status      String    @default("PENDING") // PENDING | DELIVERED | SIGNED | DECLINED
   order       Int       @default(1)
-  authMethod  String    @default("EMAIL") // EMAIL | SMS | PASSKEY
+  authMethod  String    @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   signedAt    DateTime?
   accessToken String    @unique // signing access token (never exposed to other recipients in UI)
   // Adopted signature (bound into the seal by its hash): type | draw | upload | saved
@@ -324,8 +324,36 @@ model Recipient {
   signatureSha256 String?   // SHA-256 of the image bytes, or of the typed name and font
 
   envelope Envelope @relation(fields: [envelopeId], references: [id], onDelete: Cascade)
+  challenges SignerChallenge[]
 
   @@index([envelopeId])
+}
+
+// Per-signer verification challenges (email/SMS one-time codes, or the
+// session minted for an authenticated account match). Codes are stored
+// hashed — the raw value only ever exists in the delivered message. A
+// verified challenge doubles as the short-lived signing session record
+// (src/lib/signer-auth.ts).
+model SignerChallenge {
+  id            String    @id @default(cuid())
+  recipientId   String
+  channel       String    // EMAIL | SMS | ACCOUNT
+  phone         String?   // E.164 destination for SMS challenges (masked in evidence)
+  secretHash    String    @unique // SHA-256 of the signing-session cookie secret
+  codeHash      String    // SHA-256 of the one-time code (ACCOUNT rows carry an unusable hash)
+  sendCount     Int       @default(0)
+  attempts      Int       @default(0)
+  lastSentAt    DateTime?
+  expiresAt     DateTime  // code expiry window
+  verifiedAt    DateTime?
+  verifiedUntil DateTime? // signing-session window (15 min from verification)
+  consumedAt    DateTime? // spent by a completed sign/decline
+  createdAt     DateTime  @default(now())
+
+  recipient Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientId, channel])
+  @@index([recipientId, createdAt])
 }
 
 model EnvelopeEvent {
@@ -649,6 +677,7 @@ model EsignPreferences {
   requireReauth          Boolean @default(false) // 21 CFR Part 11: re-authenticate before signing
   signatureLevel         String   @default("advanced") // simple | advanced | qualified (eIDAS)
   part11Mode             Boolean @default(false)
+  defaultSignerAuth      String   @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   consentText            String?
   consentVersion         String   @default("v1.0")
   updatedAt              DateTime @default(now())

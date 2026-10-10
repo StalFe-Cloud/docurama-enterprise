@@ -2,7 +2,7 @@
   "brand": {
     "name": "Docurama",
     "tagline": "Signer, Sceller, Vérifier",
-    "legalName": "Docurama SAS",
+    "legalName": "VOIRIA SASU",
     "address": "1 Rue Marguerin, 75014 Paris, France",
     "euDataResidency": "Hébergement et données en Union Européenne. Paris, France."
   },
@@ -63,7 +63,7 @@
   },
   "compliance": {
     "title": "Conçu pour les entreprises européennes réglementées",
-    "subtitle": "Docurama SAS est régie par le droit français et européen. Nous ne transférons jamais vos documents hors de l'Union Européenne.",
+    "subtitle": "VOIRIA SASU, la société qui édite Docurama, est régie par le droit français et européen. Vos documents sont traités et stockés dans l'Union européenne.",
     "eidas": "Conformité eIDAS",
     "gdpr": "Conformité RGPD",
     "part11": "Mode 21 CFR Part 11",

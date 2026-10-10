@@ -189,7 +189,7 @@ function renderCertificateHtml(e: FullEnvelope): string {
     reflète exactement les mécanismes appliqués (scellement du dossier de preuve${e.sealTimestamp ? ", horodatage RFC 3161" : ""} ; pas de signature PAdES intégrée au PDF).
     &nbsp;<span class="en">Docurama is not a qualified trust service provider under eIDAS. The stated conformance level reflects
     exactly the mechanisms applied (evidence-record seal${e.sealTimestamp ? ", RFC 3161 timestamp" : ""}; no PAdES signature embedded in the PDF). It is not a qualified-seal claim.</span></p>
-    <p>Docurama SAS · 1 Rue Marguerin, 75014 Paris, France · docurama.eu — Généré le / Generated on ${escapeHtml(fmtFr(new Date()))}</p>
+    <p>VOIRIA SASU · 1 Rue Marguerin, 75014 Paris, France · docurama.eu — Généré le / Generated on ${escapeHtml(fmtFr(new Date()))}</p>
   </footer>
 </div>
 </body>
@@ -523,7 +523,7 @@ CONFIANCE / TRUST
   history would break it. Docurama is not an eIDAS QTSP — the stated conformance
   level reflects exactly the mechanisms applied.
 
-Docurama SAS · 1 Rue Marguerin, 75014 Paris, France · docurama.eu
+VOIRIA SASU · 1 Rue Marguerin, 75014 Paris, France · docurama.eu
 `;
 }
 

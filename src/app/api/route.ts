@@ -8,7 +8,7 @@ export function GET() {
   return NextResponse.json({
     name: "Docurama API",
     version: "1.0.0",
-    company: "Docurama SAS",
+    company: "VOIRIA SASU",
     documentation: "https://docs.docurama.eu",
     status: "https://docurama.eu/status",
     endpoints: {

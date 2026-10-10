@@ -497,7 +497,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         ]);
 
         const bundle = {
-          exportType: "Docurama SAS - ISMS / SOC 2 / ISO 27001 Auditor Bundle",
+          exportType: "VOIRIA SASU (Docurama) - ISMS / SOC 2 / ISO 27001 Auditor Bundle",
           exportedAt: new Date().toISOString(),
           exportedBy: `${admin.firstName} ${admin.lastName}`,
           platformAuditChain: {
@@ -1905,7 +1905,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           await recordAudit({
             actor, actorRole: "PLATFORM_ADMIN", action: "company_profile.updated",
             resource: "platform:provisioning", severity: "WARNING",
-            detail: `Updated legal profile for ${company.legalName ?? "Docurama SAS"}`,
+            detail: `Updated legal profile for ${company.legalName ?? "VOIRIA SASU"}`,
           });
 
           return jsonOk({ ok: true, message: "Company profile updated successfully" });
@@ -1962,7 +1962,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           await recordAudit({
             actor, actorRole: "PLATFORM_ADMIN", action: "company_profile.updated",
             resource: "platform:provisioning", severity: "WARNING",
-            detail: `Updated company identity for ${company.legalName ?? "Docurama SAS"}`,
+            detail: `Updated company identity for ${company.legalName ?? "VOIRIA SASU"}`,
           });
 
           return jsonOk({ ok: true, message: "Company identity updated successfully" });

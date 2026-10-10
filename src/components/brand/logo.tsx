@@ -13,7 +13,9 @@ import { cn } from "@/lib/utils";
  * Tagline:  "SIGN • SEAL • VERIFY"
  */
 
-export const BRAND_LEGAL_NAME = "Docurama SAS";
+export const BRAND_LEGAL_NAME = "VOIRIA SASU";
+/** Shown next to the legal name in legal notices until the company is registered. */
+export const BRAND_LEGAL_STATUS = "company in formation";
 export const BRAND_ADDRESS = "1 Rue Marguerin, 75014 Paris, France";
 export const BRAND_LEGAL_LINE = `${BRAND_LEGAL_NAME} - ${BRAND_ADDRESS}`;
 

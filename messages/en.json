@@ -2,7 +2,7 @@
   "brand": {
     "name": "Docurama",
     "tagline": "Sign, Seal, Verify",
-    "legalName": "Docurama SAS",
+    "legalName": "VOIRIA SASU",
     "address": "1 Rue Marguerin, 75014 Paris, France",
     "euDataResidency": "EU data residency. Paris, France."
   },
@@ -63,7 +63,7 @@
   },
   "compliance": {
     "title": "Built for regulated European enterprises",
-    "subtitle": "Docurama SAS is governed by French and EU law. We never transfer your documents across borders.",
+    "subtitle": "VOIRIA SASU, the company behind Docurama, is governed by French and EU law. Your documents are processed and stored in the European Union.",
     "eidas": "eIDAS Compliance",
     "gdpr": "GDPR / RGPD",
     "part11": "21 CFR Part 11",

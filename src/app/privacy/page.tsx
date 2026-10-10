@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
+import { BrandLogo, BRAND_LEGAL_NAME, BRAND_LEGAL_STATUS, BRAND_ADDRESS } from "@/components/brand/logo";
 import { MarketingHomeLink } from "@/components/brand/home-link";
 
 export const metadata: Metadata = {
@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold tracking-tight">1. Who is responsible</h2>
             <p className="mt-3">
-              {BRAND_LEGAL_NAME} ({`"`}Docurama{`"`}, {`"`}we{`"`}), registered at {BRAND_ADDRESS}, France, is the
+              {BRAND_LEGAL_NAME} ({BRAND_LEGAL_STATUS}; {`"`}Docurama{`"`}, {`"`}we{`"`}), {BRAND_ADDRESS}, is the
               data controller for the Docurama electronic signature platform. You can reach our Data
               Protection Officer at <a className="underline underline-offset-2" href="mailto:privacy@docurama.eu">privacy@docurama.eu</a>.
             </p>

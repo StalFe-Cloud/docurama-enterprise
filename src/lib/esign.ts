@@ -82,7 +82,7 @@ export const TSA_PRESETS: { key: string; name: string; url: string; note: string
 export const DEFAULT_CONSENT_TEXT =
   "By electronically signing this document I agree that my electronic signature is the legally binding equivalent " +
   "of my handwritten signature. I understand that this signature is uniquely linked to me, is under my sole " +
-  "control, and that all signature and audit records are retained by Docurama SAS in compliance with 21 CFR Part 11 " +
+  "control, and that all signature and audit records are retained by Docurama (VOIRIA SASU) in compliance with 21 CFR Part 11 " +
   "and eIDAS.";
 
 export const SIGNATURE_MANIFESTATION_FIELDS = [

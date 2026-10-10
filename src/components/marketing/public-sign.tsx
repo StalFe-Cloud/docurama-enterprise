@@ -550,7 +550,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   <Label htmlFor="consent" className="cursor-pointer text-sm font-normal leading-relaxed text-muted-foreground">
                     I agree to sign electronically. I understand my electronic signature is the legal equivalent of my
                     handwritten signature, is uniquely linked to me, and that the signature and audit records are retained
-                    by Docurama SAS in compliance with eIDAS.
+                    by Docurama (VOIRIA SASU) in compliance with eIDAS.
                   </Label>
                 </div>
 
@@ -611,7 +611,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
 
       <footer className="border-t bg-background">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-muted-foreground sm:px-6">
-          <span>Docurama SAS · Paris, France · EU data residency</span>
+          <span>VOIRIA SASU · Paris, France · EU data residency</span>
           <Link href="/verify" className="inline-flex items-center gap-1 hover:text-foreground">
             <ChevronLeft className="h-3 w-3" aria-hidden /> Verify another document
           </Link>

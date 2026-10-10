@@ -113,8 +113,12 @@ line. The pre-port work is preserved on `wip/signer-verification` (`0d370f9`).
 
 ## Still open (not code in this release)
 
-- **Legal entity.** "Docurama SAS, 1 Rue Marguerin" appears in 29 source files, including the seal
-  and evidence code, while Stripe invoices come from STALFE SAS (FR94995063922). Owner/counsel decision.
+- **Legal entity.** Now VOIRIA SASU (company in formation), 1 Rue Marguerin, 75014 Paris; Docurama
+  is its product brand. Once registered, empty `BRAND_LEGAL_STATUS` (`src/components/brand/logo.tsx`)
+  and the French legal page's "en cours d'immatriculation", and enter the real SIREN/VAT/capital in
+  Admin → Provisioning (the stored company profile overrides code defaults; update it there too).
+  Billing still runs on the STALFE SAS Stripe account (invoices from STALFE SAS), and manual-billing
+  instructions name VOIRIA SASU as payee: align both with the entity that actually invoices.
 - **Privacy §5** says there are no third-party subprocessors. Cloudflare (TLS proxy), Hostinger
   (VPS, mail relay) and Stripe (billing) are candidates under GDPR Art. 28. Counsel review.
 - **Backups.** Enterprise has no scheduled backup. Confirm that cloud's job covers `/app/storage`

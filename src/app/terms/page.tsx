@@ -114,7 +114,7 @@ export default function TermsPage() {
             <h2 className="text-lg font-semibold tracking-tight">7. Availability and support</h2>
             <p className="mt-3">
               We target the uptime published for each plan (99.5% on Solo and Starter, 99.9% on
-              Business, 99.99% on Enterprise) and publish live status at status.docurama.eu. Planned
+              Business, 99.99% on Enterprise) and publish live status at docurama.eu/status. Planned
               maintenance is announced in advance. Support is available by email on all plans, with
               priority support on Business and 24/7 support on Enterprise.
             </p>

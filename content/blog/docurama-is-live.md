@@ -33,7 +33,7 @@ Solo and Starter include exactly the same allowance and features — the only di
 
 ## Built in the EU, for the EU
 
-Docurama SAS is registered in Paris. Customer documents are processed and stored in the European Union, with no transatlantic transfers. The workflows are eIDAS-aligned and honestly labelled — when a document is signed with a Simple or Advanced electronic signature, the evidence record says exactly that, in the words a court will understand. Regulated teams can enable 21 CFR Part 11 mode for signature manifestation and consent versioning.
+Docurama SAS is registered in Paris. Customer documents are processed and stored in the European Union. The workflows are eIDAS-aligned and honestly labelled — when a document is signed with a Simple or Advanced electronic signature, the evidence record says exactly that, in the words a court will understand. Regulated teams can enable 21 CFR Part 11 mode for signature manifestation and consent versioning.
 
 ## For teams that need it on their own metal
 

@@ -113,7 +113,7 @@ const COMPLIANCE = [
       "§11.50 signature manifestation: printed name, date and meaning on every signature.",
       "§11.100 identity and consent records, versioned and audit-logged.",
       "Optional re-authentication before each signing action.",
-      "Organization-wide Part 11 mode with policy enforcement.",
+      "Organization-wide Part 11 mode: every signer verifies with a one-time code or a matching signed-in account.",
     ],
   },
 ];
@@ -125,7 +125,7 @@ const FAQS = [
   },
   {
     q: "Is Docurama an EU company, and where is my data?",
-    a: "Docurama SAS is registered at 1 Rue Marguerin, 75014 Paris, France. Customer data is processed and stored in the European Union, with no transatlantic transfers of your documents.",
+    a: "Docurama SAS is registered at 1 Rue Marguerin, 75014 Paris, France. Customer documents and signing evidence are processed and stored in the European Union.",
   },
   {
     q: "Are the signatures legally valid?",
@@ -273,7 +273,7 @@ export function MarketingPage() {
       {/* Trust strip: quiet, under the hero */}
       <section aria-label="Trust summary" className="border-b bg-muted/40">
         <p className="mx-auto max-w-6xl px-4 py-4 text-center text-xs leading-relaxed text-muted-foreground sm:px-6">
-          {t("trust.summary", "EU data residency. GDPR, eIDAS-aligned and 21 CFR Part 11 workflows. Public status at status.docurama.eu, platform security at security.docurama.eu.")}
+          {t("trust.summary", "EU data residency. GDPR and eIDAS-aligned workflows with 21 CFR Part 11-supporting controls. Public status at docurama.eu/status, platform security at docurama.eu/security.")}
         </p>
       </section>
 

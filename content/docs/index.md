@@ -37,10 +37,10 @@ is host-aware, so each surface has a stable address:
 | `app.docurama.eu` | The workspace portal: documents, templates, settings |
 | `docs.docurama.eu` | This documentation |
 | `verify.docurama.eu` | The public verification portal, no account needed |
-| `api.docurama.eu` | REST API index and the `/api/v1` integration surface |
-| `status.docurama.eu` | Platform status |
-| `security.docurama.eu` | Security policy and disclosure contact |
-| `admin.docurama.eu` | Platform operator console, authentication required |
+| `app.docurama.eu/api` | REST API index and the `/api/v1` integration surface |
+| `docurama.eu/status` | Platform status |
+| `docurama.eu/security` | Security policy and disclosure contact |
+| `app.docurama.eu/admin` | Platform operator console, authentication required |
 
 ## What Docurama is not
 

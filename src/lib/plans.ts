@@ -77,7 +77,7 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDef> = {
       "Long-term signed PDFs (PAdES B-LTA)",
       "Email signing and public verify portal",
       "2 templates",
-      "99.5% uptime SLA",
+      "99.5% uptime target",
     ],
     outcomes: [
       "Sign client contracts yourself without paying for team seats you don't need",
@@ -105,7 +105,7 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDef> = {
       "Long-term signed PDFs (PAdES B-LTA)",
       "Email signing and public verify portal",
       "5 templates",
-      "99.5% uptime SLA",
+      "99.5% uptime target",
     ],
     outcomes: [
       "Get your first contracts signed this week, as a team",
@@ -133,7 +133,7 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDef> = {
       "API access and webhooks",
       "DNS domain attestation",
       "Unlimited templates",
-      "99.9% uptime SLA",
+      "99.9% uptime target",
     ],
     outcomes: [
       "Run your whole contract operation (sales, HR, procurement) in one place",
@@ -163,7 +163,7 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDef> = {
       "21 CFR Part 11 mode",
       "Audit chain exports",
       "Custom retention and legal hold",
-      "99.99% uptime SLA",
+      "99.99% uptime target",
     ],
     outcomes: [
       "Pass audits: every signature manifests who signed, when, and what it means",

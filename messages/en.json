@@ -29,7 +29,7 @@
     "caption": "The StålFe demo workspace replayed end to end: a mill certificate goes to the foundry, is signed, sealed and proven with cryptographic evidence."
   },
   "trust": {
-    "summary": "EU data residency. GDPR, eIDAS-aligned and 21 CFR Part 11 workflows. Public status at status.docurama.eu, platform security at security.docurama.eu."
+    "summary": "EU data residency. GDPR and eIDAS-aligned workflows with 21 CFR Part 11-supporting controls. Public status at docurama.eu/status, platform security at docurama.eu/security."
   },
   "features": {
     "bentoTitle": "A complete evidence pipeline, not just a signature in a corner",

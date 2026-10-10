@@ -10,7 +10,7 @@ export function GET() {
     version: "1.0.0",
     company: "Docurama SAS",
     documentation: "https://docs.docurama.eu",
-    status: "https://status.docurama.eu",
+    status: "https://docurama.eu/status",
     endpoints: {
       session: {
         login: "POST /api/auth/login",

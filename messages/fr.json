@@ -29,7 +29,7 @@
     "caption": "Démonstration de l'espace StålFe de bout en bout : un certificat d'usine envoyé au partenaire de fonderie, signé, scellé et attesté par preuve cryptographique."
   },
   "trust": {
-    "summary": "Résidence des données en UE. Processus conformes RGPD, eIDAS et 21 CFR Part 11. Statut public sur status.docurama.eu, sécurité de la plateforme sur security.docurama.eu."
+    "summary": "Résidence des données en UE. Processus alignés sur le RGPD et eIDAS, avec des contrôles favorisant la conformité 21 CFR Part 11. Statut public sur docurama.eu/status, sécurité de la plateforme sur docurama.eu/security."
   },
   "features": {
     "bentoTitle": "Une véritable chaîne de preuve, pas seulement une signature dans un coin",

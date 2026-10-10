@@ -672,7 +672,12 @@ function VerifyGate({ state, post }: {
       // The signing session is an HttpOnly cookie; a reload re-resolves the
       // server state with the full signing form.
       window.location.reload();
-    } catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null); }
+    } catch (e) {
+      // Empty the boxes: a full six-digit field accepts no new digits, so the
+      // signer could not retype after a wrong code without deleting first.
+      setCode("");
+      setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null);
+    }
   };
 
   const verifyAccount = async () => {

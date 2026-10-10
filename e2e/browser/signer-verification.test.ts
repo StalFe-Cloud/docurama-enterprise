@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Browser, Page } from "playwright";
 import { PrismaClient } from "@prisma/client";
-import { closeBrowser, goto, launchBrowser, seeText, signIn, withPage } from "./harness";
+import { clickByName, closeBrowser, goto, launchBrowser, seeText, signIn, withPage } from "./harness";
 
 const SKIP = process.env.E2E_SKIP_BROWSER === "1";
 
@@ -100,11 +100,17 @@ describe("signer verification (one-time code)", () => {
 
       await page.getByTestId("otp-input").locator("input").fill(code);
       await page.getByTestId("otp-verify").click();
+      // Name comes prefilled from the invitation; pick a signature style.
       await seeText(page, /Adopt your signature/, 30_000);
-      await page.locator("#sign-name-input").fill("Otp Signer");
       await page.getByTestId("font-great-vibes").click();
-      await page.getByTestId("consent").click();
-      await page.getByTestId("sign-submit").click();
+      // Interactivity gate: the reload is server-rendered first, and a click on
+      // the checkbox before React attaches is lost. Retry until it reports checked.
+      const consent = page.locator("#consent");
+      for (let i = 0; i < 40 && (await consent.getAttribute("data-state")) !== "checked"; i++) {
+        await consent.click();
+        await page.waitForTimeout(250);
+      }
+      await clickByName(page, /Sign document/);
       await seeText(page, "Document signed", 30_000);
     });
 

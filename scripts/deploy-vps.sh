@@ -8,7 +8,8 @@
 #   deploy-vps.sh /opt/docurama-cloud docurama-cloud 3002 origin/quality
 #   deploy-vps.sh /opt/docurama-enterprise docurama-enterprise 3003 d106c71
 #
-# CRITICAL: db/custom.db is a TRACKED file in these repos, but on the VPS it
+# CRITICAL: db/custom.db was a TRACKED file before golive/unified (untracked and
+# ignored since; checking out that change from an older commit deletes it), and on the VPS it
 # is the LIVE production database. A bare `git checkout -f` overwrites it with
 # the committed seed and destroys production data (this happened 2026-09-21 —
 # recovered from backup, ~1h of writes lost). This script always snapshots the

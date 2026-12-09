@@ -9,6 +9,7 @@ import path from "node:path";
 import net from "node:net";
 import { createHash } from "node:crypto";
 import { S3Client, HeadBucketCommand, CreateBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { fixtureDbPath } from "./fixture-db";
 
 const RUN_S3_E2E = process.env.S3_E2E === "1";
 const WEED_BIN = process.env.WEED_BIN || "weed";
@@ -20,7 +21,7 @@ const SCRATCH_DIR = mkdtempSync(path.join(tmpdir(), "docurama-s3-test-"));
 const SCRATCH = path.join(SCRATCH_DIR, "fixture.db");
 const STORAGE_SCRATCH = mkdtempSync(path.join(tmpdir(), "docurama-s3-storage-"));
 if (RUN_S3_E2E) {
-  cpSync("db/custom.db", SCRATCH);
+  cpSync(fixtureDbPath(), SCRATCH);
   process.env.DATABASE_URL = `file:${posix(SCRATCH)}`;
   process.env.STORAGE_DIR = posix(STORAGE_SCRATCH);
 }

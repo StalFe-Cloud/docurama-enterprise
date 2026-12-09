@@ -21,6 +21,7 @@ import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import net from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { cpSync } from "node:fs";
+import { fixtureDbPath } from "./fixture-db";
 
 /* ── A miniature SMTP relay ───────────────────────────────────────────────── */
 
@@ -126,7 +127,7 @@ function startFakeSmtp() {
 /* ── Scratch database + lib under test ─────────────────────────────────────── */
 
 const SCRATCH = "/tmp/docurama-mail-test.db";
-cpSync("db/custom.db", SCRATCH, { force: true });
+cpSync(fixtureDbPath(), SCRATCH, { force: true });
 
 // Both clients must agree on the file: the lib's shared @/lib/db reads
 // process.env at import time, so pin it BEFORE the dynamic import. This is

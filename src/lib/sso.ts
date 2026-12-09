@@ -470,6 +470,17 @@ export async function jitSsoLogin(input: {
     }
   }
 
+  // SSO assertions carry no Docurama second factor. Sessions for accounts that
+  // use or must use TOTP would be rejected at resolution, so refuse up front
+  // with an actionable message instead of a silent sign-out loop.
+  const mfaEnforced = user.totpEnabled || !!(await tx.member.findFirst({
+    where: { userId: user.id, status: "ACTIVE", tenant: { enforceTwoFactor: true, status: { not: "SUSPENDED" } } },
+    select: { id: true },
+  }));
+  if (mfaEnforced) {
+    throw new Error("This account requires two-factor sign-in; use password and verification code sign-in");
+  }
+
   const session = await tx.session.create({
     data: {
       userId: user.id,

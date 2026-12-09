@@ -64,7 +64,8 @@ function ResetPasswordForm() {
       setSuccess(true);
       toast.success("Password reset successfully!");
       setTimeout(() => {
-        window.location.assign("/");
+        // Two-factor accounts are not signed in by a reset; send them to sign-in.
+        window.location.assign(body.requiresLogin ? "/login" : "/");
       }, 1500);
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");

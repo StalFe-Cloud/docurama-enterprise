@@ -69,9 +69,30 @@ async function handlePost(req: NextRequest) {
     where: { userId: record.userId },
   });
 
-  // Issue fresh session so user is immediately logged in
   const ip = requestClientIp(req);
   const userAgent = req.headers.get("user-agent")?.slice(0, 250) ?? null;
+
+  // A reset link proves mailbox control, not the second factor. Accounts that
+  // use (or whose workspace requires) two-factor sign-in must sign in again so
+  // the new session carries MFA evidence; never issue a session that
+  // resolveSessionUser would reject.
+  const mfaRequired = record.user.totpEnabled || !!(await db.member.findFirst({
+    where: { userId: record.userId, status: "ACTIVE", tenant: { enforceTwoFactor: true, status: { not: "SUSPENDED" } } },
+    select: { id: true },
+  }));
+  if (mfaRequired) {
+    await recordAudit({ actorUserId: record.userId, subjectUserId: record.userId, tenantId: record.user.activeTenantId,
+      actor: `${record.user.firstName} ${record.user.lastName}`,
+      actorRole: record.user.role,
+      action: "user.password.reset",
+      resource: `user:${record.user.email}`,
+      ip,
+      detail: "Password successfully changed via single-use reset token; two-factor sign-in required",
+    });
+    return jsonOk({ ok: true, requiresLogin: true, message: "Password reset successfully. Sign in with your new password and verification code." });
+  }
+
+  // Issue fresh session so user is immediately logged in
   const session = await db.session.create({
     data: {
       userId: record.userId,

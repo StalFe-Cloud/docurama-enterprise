@@ -5,6 +5,7 @@ import { jsonError, jsonOk } from "@/lib/serializers";
 import { queueMail } from "@/lib/onboarding";
 import { checkBotGuard } from "@/lib/bot-guard";
 import { foldForSearch } from "@/lib/search";
+import { requestClientIpOrUndefined } from "@/lib/request-metadata";
 
 /**
  * POST /api/enterprise-lead — public Enterprise pipeline intake (cycle 10).
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
     website: String(body.website ?? ""),
     formStartedAt: Number(body.formStartedAt ?? 0),
     turnstileToken: String(body.turnstileToken ?? ""),
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim(),
+    ip: requestClientIpOrUndefined(req),
   });
   if (!guard.ok) return jsonError(guard.error, guard.status);
 
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest) {
     resource: `lead:${lead.id}`,
     tenantName: company,
     detail: `Lead from /enterprise — ${seatsRaw || seatsNumeric} seats, ${monthlyEnvelopes || "?"} envelopes/month`,
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? undefined,
+    ip: requestClientIpOrUndefined(req),
   });
 
   return jsonOk({ ok: true, message: "Request received — we'll reply within one business day" });

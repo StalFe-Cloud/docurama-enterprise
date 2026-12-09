@@ -98,9 +98,12 @@ services:
       - SSO_TXN_SECRET=${SSO_TXN_SECRET:-}
       - AUTH_SECRET=${AUTH_SECRET:-}
       # Client IPs (login throttling, audit trail) come from X-Forwarded-For
-      # only when this is 1. Keep it 1 behind a proxy that replaces that header
-      # (Caddy does by default) and with the port bound to loopback above.
+      # only when this is 1, read from the right (see the hop count below). Keep
+      # it 1 only while the app port is unreachable except through the proxy.
       - DOCURAMA_TRUST_PROXY_HEADERS=${DOCURAMA_TRUST_PROXY_HEADERS:-1}
+      # Proxies that append to X-Forwarded-For in front of the app: 1 for one
+      # reverse proxy, 2 for Cloudflare in front of it (docurama.eu, stalfe.com).
+      - DOCURAMA_TRUSTED_PROXY_HOPS=${DOCURAMA_TRUSTED_PROXY_HOPS:-1}
       # Host serving the workspace app (default app.<ROOT_DOMAIN> on docurama.eu).
       - APP_HOST=${APP_HOST:-}
       # Generic transport sender (one mailbox). Required by self-hosted relays

@@ -126,7 +126,8 @@ export default function PrivacyPage() {
               Docurama runs on servers we manage ourselves in the EU. We use these subprocessors:
             </p>
             <ul className="mt-3 list-disc space-y-1 pl-5">
-              <li>Hostinger (EU): server hosting for the application, its database and stored documents, and email delivery.</li>
+              <li>Contabo GmbH (EU data centre): server hosting for the application, its database and stored documents.</li>
+              <li>Hostinger (EU): outgoing and incoming email for docurama.eu.</li>
               <li>Cloudflare: DNS, network protection and bot checks (Turnstile) on public forms; it processes IP addresses and request metadata.</li>
               <li>Stripe: subscription payments and invoicing for paid plans; it processes billing contact and payment data. Document content is never sent to Stripe.</li>
               <li>Sigstore Rekor (public transparency log) and an RFC 3161 timestamp authority: they receive cryptographic fingerprints of sealed records, not document content.</li>

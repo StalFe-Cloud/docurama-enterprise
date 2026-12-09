@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { requestClientIp } from "@/lib/request-metadata";
 import {
   consumeSsoTxn, decodeSsoTxn, emailDomain, isTrustedSsoConnection, jitSsoLogin, ssoSessionRedirect, SSO_TXN_COOKIE, verifySamlResponse,
 } from "@/lib/sso";
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.redirect(new URL("/login?sso=domain-mismatch", new URL(req.url).origin), { status: 303 });
     }
 
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "127.0.0.1";
+    const ip = requestClientIp(req);
     const login = await jitSsoLogin({
       email: identity.email,
       name: identity.name,

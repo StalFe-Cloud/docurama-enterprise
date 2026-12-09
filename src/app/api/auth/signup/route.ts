@@ -1,4 +1,4 @@
-import { requestClientIp } from "@/lib/request-metadata";
+import { requestClientIp, requestClientIpOrUndefined } from "@/lib/request-metadata";
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, hashPasswordAsync, recordAudit, sessionCookieAttributes } from "@/lib/auth";
@@ -38,7 +38,7 @@ async function handlePost(req: NextRequest) {
     website: body.website,
     formStartedAt: Number(body.formStartedAt ?? 0),
     turnstileToken: body.turnstileToken,
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0].trim(),
+    ip: requestClientIpOrUndefined(req),
   });
   if (!guard.ok) return jsonError(guard.error, guard.status);
 

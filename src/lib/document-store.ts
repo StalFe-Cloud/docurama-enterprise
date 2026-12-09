@@ -149,9 +149,9 @@ export async function readDocumentBytes(docId: string, tenantId: string): Promis
 export async function readStoredBytes(storageKey: string): Promise<Buffer> {
   const mode = activeS3();
   if (mode) {
-    // Same shape check resolveStorageKey applies, without needing a path.
-    const parts = storageKey.split("/");
-    if (parts.length !== 3 || parts[0] !== DOCUMENT_DIR_NAME) throw new Error("Invalid storage key");
+    // Validate every key segment (tenant and document id) exactly as the
+    // filesystem backend does before reading authoritative bytes.
+    resolveStorageKey(storageKey);
     return s3GetBytes(mode, storageKey);
   }
   return readFile(resolveStorageKey(storageKey));

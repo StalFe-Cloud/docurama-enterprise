@@ -87,3 +87,24 @@ export function categoryFrom(category: MailCategory): string | null {
   if (!sender) throw new Error(`${name} must contain exactly one valid mailbox`);
   return sender.header;
 }
+
+/** The From for the generic platform transport. SMTP_FROM, when set, must be
+ * one valid mailbox (self-hosted and Private Cloud relays require their own
+ * sender for SPF/DKIM/DMARC alignment); a nonblank invalid value throws rather
+ * than silently leaving as another sender. When the transport comes from the
+ * admin's platform SMTP settings, that configured sender is used. Null keeps
+ * the outbox row's own From (the Docurama cloud default). */
+export function platformFrom(settingsFrom: string | null | undefined): string | null {
+  const raw = process.env.SMTP_FROM?.trim();
+  if (raw) {
+    const sender = parseMailSender(raw);
+    if (!sender) throw new Error("SMTP_FROM must contain exactly one valid mailbox");
+    return sender.header;
+  }
+  if (settingsFrom?.trim()) {
+    const sender = parseMailSender(settingsFrom);
+    if (!sender) throw new Error("The platform SMTP sender must contain exactly one valid mailbox");
+    return sender.header;
+  }
+  return null;
+}

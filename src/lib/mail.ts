@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { db } from "@/lib/db";
 import { openSecret } from "@/lib/key-vault";
 import { isPublicAddress } from "@/lib/safe-webhook-http";
-import { categoryForTemplate, categoryFrom, categorySmtpMode, hasCategorySmtp, parseMailSender } from "@/lib/mail-identities";
+import { categoryForTemplate, categoryFrom, categorySmtpMode, hasCategorySmtp, parseMailSender, platformFrom } from "@/lib/mail-identities";
 
 export const MAX_MAIL_ATTEMPTS = 10;
 const MAIL_LEASE_MS = 90_000;
@@ -238,6 +238,17 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
     ...(mode.configured || categoryRelays ? {} : { tenantId: { in: ownRelay } }),
   }, orderBy: { createdAt: "asc" }, take: Math.max(0, Math.min(limit, 100)) });
   const relays = new Map<string, WorkspaceSmtp | null>();
+  // Sender for the generic transport, resolved once per batch. A transport
+  // from platform settings (no SMTP_URL) carries the admin-configured sender.
+  let genericFrom: { from: string | null } | { error: string };
+  try {
+    const settingsFrom = mode.configured && !smtpMode().configured
+      ? (await db.platformSetting.findUnique({ where: { id: "singleton" }, select: { smtpFrom: true } }))?.smtpFrom ?? null
+      : null;
+    genericFrom = { from: platformFrom(settingsFrom) };
+  } catch (error) {
+    genericFrom = { error: error instanceof Error ? error.message : "Invalid platform mail sender" };
+  }
   const result: ProcessOutboxResult = { mode: "smtp", processed: 0, sent: 0, failed: 0, deferred: 0 };
   for (const row of candidates) {
     // Workspace relay first (below); otherwise a category with its own
@@ -274,7 +285,8 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
         // another mailbox's login would break SPF/DKIM alignment.
         await sendViaSmtp(categoryMode, { ...row, fromEmail: categoryFrom(category) ?? row.fromEmail });
       } else if (mode.configured) {
-        await sendViaSmtp(mode, row);
+        if ("error" in genericFrom) throw new Error(genericFrom.error);
+        await sendViaSmtp(mode, genericFrom.from ? { ...row, fromEmail: genericFrom.from } : row);
       } else {
         throw new Error("No SMTP relay configured");
       }

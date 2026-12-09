@@ -147,6 +147,7 @@ bun test e2e/mail-identity.test.ts || { echo "!! purpose mailbox and Message-ID 
 # Own invocation: it replaces fetch to stub the SMS provider.
 bun test e2e/signer-auth.test.ts || { echo "!! signer verification tests failed"; exit 1; }
 bun test e2e/consent.test.ts || { echo "!! signer consent tests failed"; exit 1; }
+bun test e2e/upgrade-from-production.test.ts || { echo "!! upgrade from the production release failed"; exit 1; }
 bun test e2e/fields.test.ts || { echo "!! signer field tests failed"; exit 1; }
 if [[ "${E2E_SKIP_API:-0}" != "1" ]]; then
   echo "── e2e: API-layer + evidence-layer + transparency-layer + MCP + visual tests"

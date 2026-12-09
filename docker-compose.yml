@@ -31,7 +31,9 @@ services:
     container_name: ${CONTAINER_NAME:-docurama-cloud}
     restart: always
     ports:
-      - "${PORT_BIND:-0.0.0.0:3002}:3000"
+      # Loopback by default: the TLS proxy on the host is the only ingress.
+      # DOCURAMA_TRUST_PROXY_HEADERS below is only safe while that holds.
+      - "${PORT_BIND:-127.0.0.1:3002}:3000"
     environment:
       - NODE_ENV=production
       # SQLite file inside the persistent volume (absolute path required by
@@ -94,22 +96,49 @@ services:
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
       # SSO transaction-cookie secret (>= 32 random chars); SSO is unavailable without it.
       - SSO_TXN_SECRET=${SSO_TXN_SECRET:-}
+      - AUTH_SECRET=${AUTH_SECRET:-}
+      # Client IPs (login throttling, audit trail) come from X-Forwarded-For
+      # only when this is 1. Keep it 1 behind a proxy that replaces that header
+      # (Caddy does by default) and with the port bound to loopback above.
+      - DOCURAMA_TRUST_PROXY_HEADERS=${DOCURAMA_TRUST_PROXY_HEADERS:-1}
+      # Host serving the workspace app (default app.<ROOT_DOMAIN> on docurama.eu).
+      - APP_HOST=${APP_HOST:-}
+      # Generic transport sender (one mailbox). Required by self-hosted relays
+      # for SPF/DKIM alignment; unset keeps Docurama's notifications@ sender.
+      - SMTP_FROM=${SMTP_FROM:-}
+      # Transparency-log witness for seals ("off" for air-gapped installs).
+      - REKOR_WITNESS=${REKOR_WITNESS:-}
+      - REKOR_API_URL=${REKOR_API_URL:-https://rekor.sigstore.dev}
+      - EVIDENCE_PORTAL_URL=${EVIDENCE_PORTAL_URL:-}
+      # Outbound webhooks: extra allowed ports / internal origins (comma lists).
+      - DOCURAMA_WEBHOOK_ALLOWED_PORTS=${DOCURAMA_WEBHOOK_ALLOWED_PORTS:-}
+      - DOCURAMA_WEBHOOK_INTERNAL_ORIGINS=${DOCURAMA_WEBHOOK_INTERNAL_ORIGINS:-}
+      # S3 object storage instead of the local filesystem (blank = local).
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_BUCKET=${S3_BUCKET:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-}
+      - S3_SESSION_TOKEN=${S3_SESSION_TOKEN:-}
+      - S3_CREDENTIALS_MODE=${S3_CREDENTIALS_MODE:-}
+      - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-}
+      - S3_AUTO_CREATE_BUCKET=${S3_AUTO_CREATE_BUCKET:-}
+      - S3_SERVER_SIDE_ENCRYPTION=${S3_SERVER_SIDE_ENCRYPTION:-}
+      - S3_SSE_KMS_KEY_ID=${S3_SSE_KMS_KEY_ID:-}
+      # "off" on all but one replica (see the scale-out note at the top).
+      - DOCURAMA_WORKER=${DOCURAMA_WORKER:-}
       # SMTP delivery (unset = outbox-only mode, mail stays QUEUED + inspectable).
       #   smtp://user:pass@relay.example.com:587 or smtps://…:465
       # With the mail profile below, the one-liner is:
       #   SMTP_URL=smtp://mailpit:1025?tls=off   (inbox UI: http://127.0.0.1:8025)
       # - SMTP_URL=smtp://user:pass@relay.example.com:587
-      # S3 object storage instead of the local filesystem (multitenant /
-      # scale-out path — SeaweedFS, MinIO, Garage, Ceph RGW, AWS S3, R2…).
-      # With the s3 profile below, uncomment as-is (bucket auto-creates):
-      # - S3_ENDPOINT=http://seaweed:8333
-      # - S3_BUCKET=docurama
-      # - S3_ACCESS_KEY_ID=docurama
-      # - S3_SECRET_ACCESS_KEY=docurama-secret
-      # - S3_REGION=us-east-1
-      # Off-switch for the in-process background worker (see scale-out note).
-      # - DOCURAMA_WORKER=off
+      # With the s3 profile below, set in .env (bucket auto-creates):
+      #   S3_ENDPOINT=http://seaweed:8333  S3_BUCKET=docurama  S3_REGION=us-east-1
+      #   S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY = the SeaweedFS credentials
     volumes:
+      # ./db is git-ignored; on the VPS it holds the live database. Prefer a
+      # path outside the checkout (HOST_DB_DIR=/srv/docurama-cloud/db) for new
+      # installs; moving an existing one needs a stop, copy and restart.
       - ${HOST_DB_DIR:-./db}:/app/db
       - ${HOST_STORAGE_DIR:-./storage}:/app/storage
     # Compose-level health supervision on top of the image HEALTHCHECK.

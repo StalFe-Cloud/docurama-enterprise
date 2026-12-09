@@ -90,3 +90,7 @@ graphify-out/*
 /prisma/sqlite/schema.prisma
 /prisma/postgresql/schema.prisma
 /e2e/remediation/.compiled/
+
+# Live SQLite databases never belong in git (the VPS checkout holds production data here).
+db/*.db
+db/*.db-*

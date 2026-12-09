@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { frozenWorkspaceConsent } from "@/lib/consent-freeze";
 import { createHash, randomBytes } from "crypto";
 import { db } from "@/lib/db";
 import { requireUser, recordAudit } from "@/lib/auth";
@@ -275,6 +276,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             const reservation = await reserveEnvelopeAllowance(tenantId!, tx);
             if (!reservation) throw new EnvelopeQuotaError(await envelopeDeniedMessage(tx, tenantId!));
             const fieldsJson = Array.isArray(data.fields) && data.fields.length > 0 ? JSON.stringify(data.fields) : null;
+            const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId!);
             const envelope = await tx.envelope.create({
               data: {
                 publicCode: code, title, titleLower: foldForSearch(title),
@@ -282,7 +284,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 templateId, // evidence chain: which template produced this envelope
                 status: "SENT", message: String(data.message ?? ""),
                 pages: realPageCount, sha256: realSha256,
-                fields: fieldsJson, contractText,
+                fields: fieldsJson, contractText, consentSnapshot,
               },
             });
             // WS9b: signing tokens are cryptographically random, not derived from

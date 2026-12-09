@@ -294,6 +294,7 @@ model Envelope {
   // Template envelopes: the contract text exactly as sent (a template can be
   // edited later; what the signers saw cannot). Bound into the seal by hash.
   contractText      String?
+  consentSnapshot   String?   // Exact consent text/version/digest frozen at send (src/lib/consent.ts)
   fields            String?   // JSON: placed fields [{ id, type, pageNumber, x, y, width, height, recipientIndex, recipientEmail, label, required }]
 
   tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)

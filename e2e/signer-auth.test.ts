@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { NextRequest } from "next/server";
+import { withConsent } from "./consent-ack";
 
 const DIR = mkdtempSync(join(tmpdir(), "signer-auth-e2e-"));
 process.env.DATABASE_URL = `file:${join(DIR, "scratch.db").replace(/\\/g, "/")}`;
@@ -87,6 +88,7 @@ async function envelope(authMethods: string[], opts: { requireReauth?: boolean; 
 }
 
 async function call(token: string, payload: Record<string, unknown>, cookie?: string) {
+  payload = await withConsent(db, token, payload);
   const res = await signRoute.POST(new NextRequest(`https://app.docurama.test/api/sign/${token}`, {
     method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(payload),
   }), { params: Promise.resolve({ token }) });

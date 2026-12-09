@@ -8,6 +8,7 @@ import { serializableTransaction } from "../src/lib/transaction";
 import { db } from "../src/lib/db";
 import { hashPasswordAsync } from "../src/lib/password-async";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "../src/lib/webhooks";
+import { withConsent } from "./consent-ack";
 
 // Never repoint these tests at customer data. The workflow creates this database.
 const url = process.env.DATABASE_URL ?? "";
@@ -183,7 +184,8 @@ describe("atomic quota and lifecycle actions", () => {
     const views = await Promise.all([request(path, undefined, { op: "view" }), request(path, undefined, { op: "view" })]);
     expect(views.every((item) => item.status === 200)).toBe(true);
     expect(await direct.envelopeEvent.count({ where: { envelopeId: e.id, action: "VIEWED" } })).toBe(1);
-    const signed = await Promise.all([request(path, undefined, { op: "sign", name: "Fixture Signer" }), request(path, undefined, { op: "sign", name: "Fixture Signer" })]);
+    const signBody = await withConsent(db, e.recipients[0].accessToken, { op: "sign", name: "Fixture Signer" });
+    const signed = await Promise.all([request(path, undefined, signBody), request(path, undefined, signBody)]);
     expect(signed.map((item) => item.status).sort()).toEqual([200, 409]);
     expect((await direct.envelope.findUniqueOrThrow({ where: { id: e.id } })).status).toBe("COMPLETED");
     for (const action of ["SIGNED", "SEALED"]) expect(await direct.envelopeEvent.count({ where: { envelopeId: e.id, action } })).toBe(1);
@@ -203,7 +205,7 @@ describe("atomic quota and lifecycle actions", () => {
     expect(await direct.mailOutbox.count({ where: { template: "REMINDER", linkUrl: { contains: e.recipients[0].accessToken! } } })).toBe(1);
     expect((await request("/api/workspace/envelopes", f.token, { op: "void", id: e.id, data: { reason: "Fixture cancellation" } })).status).toBe(200);
     expect(await direct.webhookDelivery.count({ where: { endpointId: ep.id, event: "envelope.voided" } })).toBe(1);
-    expect((await request(`/api/sign/${e.recipients[0].accessToken}`, undefined, { op: "sign", name: "Too Late" })).status).toBe(409);
+    expect((await request(`/api/sign/${e.recipients[0].accessToken}`, undefined, await withConsent(db, e.recipients[0].accessToken, { op: "sign", name: "Too Late" }))).status).toBe(409);
     expect((await send(f)).status).toBe(200);
     const other = await latestEnvelope(f);
     expect((await request(`/api/sign/${other.recipients[0].accessToken}`, undefined, { op: "decline", reason: "Fixture rejection" })).status).toBe(200);

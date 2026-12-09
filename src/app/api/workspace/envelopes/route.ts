@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { frozenWorkspaceConsent } from "@/lib/consent-freeze";
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { requireUser, type SessionUser } from "@/lib/auth";
@@ -91,11 +92,12 @@ export async function POST(req: NextRequest) {
         const reservation = await reserveEnvelopeAllowance(tenantId, tx, now);
         if (!reservation) throw jsonError(await envelopeDeniedMessage(tx, tenantId, now), 402);
         const code = `DOC-${randomBytes(4).toString("hex").toUpperCase()}`;
+        const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId);
         const created = await tx.envelope.create({ data: {
           publicCode: code, title, titleLower: foldForSearch(title), tenantId, createdById: me.id,
           documentId, templateId, status: "SENT", message: String(data.message ?? "").slice(0, 10_000),
           pages: document?.pageCount ?? template?.pages ?? 1, sha256: document?.sha256, createdAt: now,
-          fields: fieldsJson, contractText: document ? null : template?.bodyMarkdown || null,
+          fields: fieldsJson, contractText: document ? null : template?.bodyMarkdown || null, consentSnapshot,
         } });
         if (template) await tx.template.update({ where: { id: template.id }, data: {
           usageCount: { increment: 1 }, lastUsedAt: now,

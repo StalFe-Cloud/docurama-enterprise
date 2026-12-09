@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { NextRequest } from "next/server";
+import { withConsent } from "./consent-ack";
 
 const SCRATCH = join(mkdtempSync(join(tmpdir(), "seal-e2e-")), "scratch.db");
 process.env.DATABASE_URL = `file:${SCRATCH.replace(/\\/g, "/")}`;
@@ -92,6 +93,7 @@ async function sentEnvelope(opts: { withDocument: boolean }) {
 }
 
 async function callSign(token: string, body: Record<string, unknown>) {
+  body = await withConsent(db, token, body);
   const req = new NextRequest(`https://app.docurama.test/api/sign/${token}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });

@@ -25,6 +25,7 @@ import { Database } from "bun:sqlite";
 import { NextRequest } from "next/server";
 import { PDFDocument } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
+import { withConsent } from "./consent-ack";
 
 const DIR = mkdtempSync(join(tmpdir(), "pades-e2e-"));
 const P = (name: string) => join(DIR, name).replace(/\\/g, "/");
@@ -126,6 +127,7 @@ async function sentEnvelope() {
 }
 
 async function sign(token: string, body: Record<string, unknown>) {
+  body = await withConsent(db, token, body);
   const req = new NextRequest(`https://app.docurama.test/api/sign/${token}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const res = await signRoute.POST(req, { params: Promise.resolve({ token }) });
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };

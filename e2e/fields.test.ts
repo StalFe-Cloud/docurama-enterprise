@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import { inflateSync } from "node:zlib";
 import { Database } from "bun:sqlite";
 import { NextRequest } from "next/server";
+import { withConsent } from "./consent-ack";
 
 const DIR = mkdtempSync(join(tmpdir(), "fields-e2e-"));
 process.env.DATABASE_URL = `file:${join(DIR, "scratch.db").replace(/\\/g, "/")}`;
@@ -90,7 +91,7 @@ async function envelope(opts: { withPdf?: boolean; fields?: (email: string) => R
 async function sign(token: string, fieldValues: Record<string, unknown>) {
   const res = await signRoute.POST(new NextRequest(`https://app.docurama.test/api/sign/${token}`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ op: "sign", name: "Camille Laurent", fieldValues }),
+    body: JSON.stringify(await withConsent(db, token, { op: "sign", name: "Camille Laurent", fieldValues })),
   }), { params: Promise.resolve({ token }) });
   return { status: res.status, body: await res.json() as { error?: string } };
 }

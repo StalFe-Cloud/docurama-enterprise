@@ -5,6 +5,7 @@ import { randomUUID, createHmac } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { hashPasswordAsync } from "../src/lib/password-async";
 import { shiftUtcMonth } from "../src/lib/monthly-period";
+import { withConsent } from "./consent-ack";
 
 const database = process.env.DATABASE_URL ?? "";
 if (process.env.CI !== "true" || process.env.DOCURAMA_VERIFICATION_DATABASE !== "1" ||
@@ -99,7 +100,7 @@ test("production login and signing reach the local SMTP and webhook receivers", 
   const signer = envelope.recipients[0];
   await waitFor(async () => messages.some((message) => message.includes(signer.accessToken!)), "SMTP invitation");
   expect((await post(`/api/sign/${signer.accessToken}`, { op: "view" })).status).toBe(200);
-  const signed = await post(`/api/sign/${signer.accessToken}`, { op: "sign", name: "CI Signer" });
+  const signed = await post(`/api/sign/${signer.accessToken}`, await withConsent(db, signer.accessToken!, { op: "sign", name: "CI Signer" }));
   expect(signed.status).toBe(200);
   expect(signed.body.envelopeStatus).toBe("COMPLETED");
   await waitFor(async () => deliveries.some((delivery) => {

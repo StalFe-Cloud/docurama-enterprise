@@ -22,6 +22,7 @@ import {
   otpRequestAllowed, readSignerSession, realizedAuthMethod, sessionSatisfies, signSessionCookieAttributes, verifySignerChallenge,
 } from "@/lib/signer-auth";
 import { SmsDeliveryError } from "@/lib/sms";
+import { ConsentTermsError, assertConsentAcknowledgement, envelopeConsentTerms, type ConsentTerms } from "@/lib/consent";
 
 /** Signing tokens authenticate recipients; every state decision is re-read in
  * the same serializable transaction as its ledger entry and durable outbox.
@@ -263,6 +264,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
     const name = String(body.name ?? "").trim();
     if (name.length < 2 || name.length > 200) return jsonError("Please type your full name to sign (2 to 200 characters).");
+    if (body.consent !== true) return jsonError("Explicit consent to sign electronically is required.");
     const font = SIGNATURE_FONTS.has(String(body.font)) ? String(body.font) : "caveat";
     // Resolved before the transaction: it may read the session and saved signatures.
     const tokenOwner = await db.recipient.findUnique({ where: { accessToken: token }, select: { email: true } });
@@ -279,6 +281,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const ahead = signers.find((item) => item.status === "PENDING" || item.status === "DELIVERED");
       if (ahead && ahead.id !== recipient.id) {
         throw jsonError(`${ahead.name} signs before you. You will be able to sign once they have completed.`, 409);
+      }
+      // Consent: the signer must acknowledge exactly the terms frozen on this
+      // envelope (re-read here). Envelopes sent before freezing get the default
+      // terms frozen by this first signing action. The SIGNED event records the
+      // version and full digest, so seal v2 binds what was agreed to.
+      let consentTerms: ConsentTerms;
+      try {
+        consentTerms = envelopeConsentTerms(envelope.consentSnapshot);
+        assertConsentAcknowledgement(body, consentTerms);
+      } catch (error) {
+        if (error instanceof ConsentTermsError) throw jsonError(error.message, 409);
+        throw error;
+      }
+      if (!envelope.consentSnapshot) {
+        await tx.envelope.update({ where: { id: envelope.id }, data: { consentSnapshot: JSON.stringify(consentTerms) } });
       }
       // Holders the sender placed for this signer: what they enter (text,
       // number, dropdown, radio, checkbox; rules in src/lib/field-kinds.ts) is
@@ -316,7 +333,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       await tx.envelopeEvent.create({ data: {
         envelopeId: envelope.id, actor: recipient.name, action: "SIGNED", at: actionAt,
         detail: `Signed by ${name} <${recipient.email}> via ${REALIZED_AUTH_LABELS[realized]} (${adopted.method === "type" ? `${font} ` : ""}${METHOD_TEXT[adopted.method]}, SHA-256 ${adopted.sha256.slice(0, 12)}...)` +
-          (mine.length ? `; completed ${mine.length} placed field(s)${filled.length ? `: ${filled.join(", ")}` : ""}` : ""),
+          (mine.length ? `; completed ${mine.length} placed field(s)${filled.length ? `: ${filled.join(", ")}` : ""}` : "") +
+          `; consented to electronic signature terms ${consentTerms.version} (SHA-256 ${consentTerms.digest})`,
       } });
       const all = await tx.recipient.findMany({ where: { envelopeId: envelope.id, role: "SIGNER" } });
       const sealed = all.length > 0 && all.every((item) => item.status === "SIGNED");

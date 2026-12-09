@@ -79,11 +79,12 @@ export const TSA_PRESETS: { key: string; name: string; url: string; note: string
 
 // ── 21 CFR Part 11 reference copy ────────────────────────────────────────────
 
+// Default signer consent. Deliberately makes no regulatory-compliance claim:
+// the wording a signer accepts is frozen per envelope (src/lib/consent.ts)
+// and bound into the seal through the SIGNED event.
 export const DEFAULT_CONSENT_TEXT =
-  "By electronically signing this document I agree that my electronic signature is the legally binding equivalent " +
-  "of my handwritten signature. I understand that this signature is uniquely linked to me, is under my sole " +
-  "control, and that all signature and audit records are retained by Docurama (VOIRIA SASU) in compliance with 21 CFR Part 11 " +
-  "and eIDAS.";
+  "By electronically signing this document, I confirm that I have reviewed it and consent to sign electronically. " +
+  "My typed name and signing activity will be recorded with the document's completion evidence.";
 
 export const SIGNATURE_MANIFESTATION_FIELDS = [
   { field: "Printed name", example: "Alexandra Fischer", regulation: "21 CFR §11.50(a)(1)" },

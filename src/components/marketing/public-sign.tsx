@@ -61,6 +61,8 @@ export type SignPageState =
       recipientName: string; recipientEmail: string;
       signers: { name: string; email: string; status: string; order: number }[];
       bodyMarkdown: string | null;
+      /** Consent terms frozen on this envelope; the signer acknowledges exactly these. */
+      consent: { text: string; version: string; digest: string };
       document: { filename: string; pages: number; sha256: string } | null;
       fields?: Array<{
         id: string; type: string; pageNumber: number; x: number; y: number; width: number; height: number;
@@ -150,6 +152,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
         op: "sign", name: name.trim(), font,
         signature: { method: adoption.method, image: adoption.image },
         saveSignature,
+        ...(state.phase === "active" ? { consent: true, consentVersion: state.consent.version, consentDigest: state.consent.digest } : {}),
         fieldValues: Object.fromEntries(myFields.map((f) => [f.id, f.type === "checkbox" ? fieldValues[f.id] === "Yes" : (fieldValues[f.id] ?? "").trim()])),
       });
       setSealed(!!r.sealed);
@@ -548,9 +551,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     className="mt-0.5"
                   />
                   <Label htmlFor="consent" className="cursor-pointer text-sm font-normal leading-relaxed text-muted-foreground">
-                    I agree to sign electronically. I understand my electronic signature is the legal equivalent of my
-                    handwritten signature, is uniquely linked to me, and that the signature and audit records are retained
-                    by Docurama (VOIRIA SASU) in compliance with eIDAS.
+                    <span className="whitespace-pre-wrap" data-testid="consent-text">{state.consent.text}</span>
                   </Label>
                 </div>
 

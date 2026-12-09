@@ -20,6 +20,7 @@ import { createHash, randomBytes, X509Certificate } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { NextRequest } from "next/server";
 import { PDFDocument } from "pdf-lib";
+import { withConsent } from "./consent-ack";
 
 const DIR = mkdtempSync(join(tmpdir(), "tsa-e2e-"));
 const P = (name: string) => join(DIR, name).replace(/\\/g, "/");
@@ -188,7 +189,7 @@ async function sealedEnvelope(opts: { withPdf?: boolean } = {}) {
     },
   });
   const req = new NextRequest(`https://app.docurama.test/api/sign/${token}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "sign", name: "Marco Bianchi" }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(await withConsent(db, token, { op: "sign", name: "Marco Bianchi" })),
   });
   const res = await signRoute.POST(req, { params: Promise.resolve({ token }) });
   expect(res.status).toBe(200);

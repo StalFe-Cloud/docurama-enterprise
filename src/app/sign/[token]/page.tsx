@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
+import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
 import { SIGN_SESSION_COOKIE, maskEmail, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
@@ -128,8 +129,20 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
       const saved = own
         ? await db.userSignature.findFirst({ where: { userId: me.id, kind: "signature" }, orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }] })
         : null;
-      state = {
+      let consent: { text: string; version: string; digest: string } | null = null;
+      let consentError: string | null = null;
+      try {
+        const terms = envelopeConsentTerms(env.consentSnapshot);
+        consent = { text: terms.text, version: terms.version, digest: terms.digest };
+      } catch (error) {
+        if (!(error instanceof ConsentTermsError)) throw error;
+        consentError = error.message;
+      }
+      state = !consent ? {
+        phase: "terminal", status: "UNAVAILABLE", title: env.title, code: env.publicCode, voidReason: consentError,
+      } : {
         phase: "active",
+        consent,
         signedIn: !!own,
         savedSignature: saved ? { method: saved.method === "type" ? "type" : "image", value: saved.value, font: saved.font } : null,
         title: env.title, code: env.publicCode,

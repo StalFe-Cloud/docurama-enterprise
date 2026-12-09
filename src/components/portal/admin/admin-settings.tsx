@@ -15,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 type PlatformSettings = {
-  smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword?: string; smtpFrom: string; smtpTls: boolean;
+  smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword?: string; smtpPasswordSet?: boolean; smtpFrom: string; smtpTls: boolean;
   tsaUrl: string; tsaReachable: boolean; certFingerprint: string; certExpiryAt: string;
   signingConformance: string; trialLengthDays: number; maintenanceMode: boolean;
   featureFlags: string; sweeperLastRunAt: string; version: string;
@@ -57,7 +57,7 @@ function useAct() {
 function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; sealing: SealingOverview; act: Act }) {
   const [smtp, setSmtp] = useState({
     smtpHost: settings.smtpHost, smtpPort: settings.smtpPort,
-    smtpUser: settings.smtpUser, smtpPassword: settings.smtpPassword ?? "", smtpFrom: settings.smtpFrom, smtpTls: settings.smtpTls,
+    smtpUser: settings.smtpUser, smtpPassword: "", smtpFrom: settings.smtpFrom, smtpTls: settings.smtpTls,
   });
   const [showSmtpPassword, setShowSmtpPassword] = useState(false);
 
@@ -104,7 +104,7 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
                   type={showSmtpPassword ? "text" : "password"}
                   value={smtp.smtpPassword}
                   onChange={(e) => setSmtp({ ...smtp, smtpPassword: e.target.value })}
-                  placeholder={settings.smtpPassword ? "••••••••" : "Leave blank to keep current"}
+                  placeholder={settings.smtpPasswordSet ? "•••••••• (set; leave blank to keep)" : "Not set"}
                   className="h-11 pr-10"
                   autoComplete="new-password"
                 />

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { publicAdminApiKey, publicAdminSettings, publicAdminUser, publicAdminWebhook } from "@/lib/admin-serializers";
 import { promises as dns } from "dns";
 import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           },
           stats: isos(stats), planDist,
           securityEvents: isos(securityEvents), auditEvents: isos(auditEvents),
-          health: iso(settings!),
+          health: publicAdminSettings(settings as unknown as Record<string, unknown>),
         });
       }
 
@@ -294,8 +295,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           include: { endpoint: { select: { url: true } } }, orderBy: { at: "desc" }, take: 40,
         });
         return jsonOk({
-          apiKeys: keys.map((k) => ({ ...iso(k), tenantName: k.tenant?.name ?? "Docurama Platform" })),
-          webhooks: hooks.map((h) => ({ ...iso(h), tenantName: h.tenant.name })),
+          apiKeys: keys.map((k) => ({ ...publicAdminApiKey(k as unknown as Record<string, unknown>), tenantName: k.tenant?.name ?? "Docurama Platform" })),
+          webhooks: hooks.map((h) => ({ ...publicAdminWebhook(h as unknown as Record<string, unknown>), tenantName: h.tenant.name })),
           deliveries: deliveries.map((dl) => ({ ...iso(dl), url: dl.endpoint.url })),
           allTenants: isos(allTenants),
         });
@@ -321,7 +322,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           db.envelope.count({ where: { signedPdfAt: { gte: since }, signedPdfLevel: "PAdES-B-LTA" } }),
         ]);
         return jsonOk({
-          settings: iso(settings!),
+          settings: publicAdminSettings(settings as unknown as Record<string, unknown>),
           sealing: {
             keyVault: keyVaultConfigured(),
             workspaces,
@@ -394,7 +395,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
         return jsonOk({
           settings: {
-            ...iso(settings!),
+            ...publicAdminSettings(settings as unknown as Record<string, unknown>),
             version: "0.3.0",
           },
           weekStats: isos(stats.reverse()),
@@ -723,7 +724,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             message: generatedPassword
               ? `User ${user.email} created. Temporary password (shown once — share it securely): ${generatedPassword}`
               : `User ${user.email} created successfully`,
-            user: iso(safeUser),
+            user: publicAdminUser(safeUser as unknown as Record<string, unknown>),
           });
         }
 
@@ -752,7 +753,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             detail: `Updated user profile for ${updated.email}`,
           });
 
-          return jsonOk({ ok: true, message: `User ${updated.email} updated`, user: iso(updated) });
+          return jsonOk({ ok: true, message: `User ${updated.email} updated`, user: publicAdminUser(updated as unknown as Record<string, unknown>) });
         }
 
         if (op === "reset-password") {

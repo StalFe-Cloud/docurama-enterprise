@@ -28,6 +28,7 @@ import { createInvitation, requestOrigin, slugifyOrg } from "@/lib/onboarding";
 import { seatCapacity, apiAccessAllowed } from "@/lib/billing";
 import { planDef } from "@/lib/plans";
 import { tenantCreationAllowed } from "@/lib/deployment-policy";
+import { readTotpSecret, storeTotpSecret } from "@/lib/totp-secret";
 
 /**
  * Workspace Settings API - GET sections and POST operations behind
@@ -515,7 +516,7 @@ export async function postSettingsOp(
   if (op === "2fa.start") {
     if (user.totpEnabled && user.totpSecret) return jsonError("Two-factor authentication is already enabled");
     const secret = generateTotpSecret();
-    await db.user.update({ where: { id: me.id }, data: { totpPendingSecret: secret } });
+    await db.user.update({ where: { id: me.id }, data: { totpPendingSecret: storeTotpSecret(secret) } });
     const uri = otpauthUri(secret, user.email);
     const qrSvg = await QRCode.toString(uri, { type: "svg", margin: 1, width: 200, color: { dark: "#0a1530", light: "#ffffff" } });
     return jsonOk({ ok: true, secret, uri, qrSvg });
@@ -525,7 +526,7 @@ export async function postSettingsOp(
     const pending = user.totpPendingSecret;
     if (!pending) return jsonError("Start the enrolment first (no pending secret)");
     const code = String(data.code ?? "");
-    if (!verifyTotp(pending, code)) {
+    if (!verifyTotp(readTotpSecret(pending) ?? "", code)) {
       return jsonError("That code is not valid yet - make sure your authenticator app added the account and check its clock", 401);
     }
     const { codes, hashes } = generateRecoveryCodes();
@@ -557,7 +558,7 @@ export async function postSettingsOp(
     if (!(await verifyPasswordAsync(String(data.password ?? ""), user.passwordHash))) {
       return jsonError("Password is incorrect", 401);
     }
-    if (!verifyTotp(user.totpSecret ?? "", String(data.code ?? ""))) {
+    if (!verifyTotp(readTotpSecret(user.totpSecret) ?? "", String(data.code ?? ""))) {
       return jsonError("Invalid verification code", 401);
     }
     await db.user.update({

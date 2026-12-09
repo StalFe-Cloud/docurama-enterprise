@@ -48,8 +48,8 @@ export default function PrivacyPage() {
                 <p className="font-medium">Account data</p>
                 <p className="mt-1 text-muted-foreground">
                   Name, work email, a salted hash of your password, two-factor authentication state
-                  (TOTP secrets and one-time recovery codes are stored as SHA-256 hashes, never in
-                  plaintext), session records with IP address and browser signature, and onboarding
+                  (authenticator secrets are encrypted at rest; one-time recovery codes are stored as
+                  SHA-256 hashes), session records with IP address and browser signature, and onboarding
                   progress. Basis: performance of the contract (GDPR Art. 6(1)(b)) and security of our
                   systems (Art. 6(1)(f)).
                 </p>
@@ -123,10 +123,17 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold tracking-tight">5. Subprocessors</h2>
             <p className="mt-3">
-              Docurama runs on self-managed EU infrastructure. We do not currently engage third-party
-              subprocessors for core document processing, storage or signing. If this changes, we will
-              update this section and notify affected workspace owners before any transfer of data to a
-              new subprocessor.
+              Docurama runs on servers we manage ourselves in the EU. We use these subprocessors:
+            </p>
+            <ul className="mt-3 list-disc space-y-1 pl-5">
+              <li>Hostinger (EU): server hosting for the application, its database and stored documents, and email delivery.</li>
+              <li>Cloudflare: DNS, network protection and bot checks (Turnstile) on public forms; it processes IP addresses and request metadata.</li>
+              <li>Stripe: subscription payments and invoicing for paid plans; it processes billing contact and payment data. Document content is never sent to Stripe.</li>
+              <li>Sigstore Rekor (public transparency log) and an RFC 3161 timestamp authority: they receive cryptographic fingerprints of sealed records, not document content.</li>
+            </ul>
+            <p className="mt-3">
+              We will update this section and notify affected workspace owners before adding a
+              subprocessor that receives personal data.
             </p>
           </section>
 
@@ -156,8 +163,8 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold tracking-tight">8. Security measures</h2>
             <p className="mt-3">
-              Passwords are salted and hashed; TOTP secrets and recovery codes are stored as SHA-256
-              hashes; API keys are stored hashed and shown once. Traffic is served over TLS with
+              Passwords are salted and hashed; authenticator (TOTP) secrets are encrypted at rest and
+              recovery codes are stored as SHA-256 hashes; API keys are stored hashed and shown once. Traffic is served over TLS with
               strict transport security. Every mutation is recorded in a tamper-evident audit chain.
               See the <Link className="underline underline-offset-2" href="/security">security page</Link> for details.
             </p>

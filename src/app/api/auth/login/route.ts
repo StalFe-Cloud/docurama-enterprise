@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { SESSION_COOKIE, hashPasswordAsync, passwordNeedsUpgrade, verifyPasswordAsync, recordAudit, sessionCookieAttributes } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serializers";
 import { verifyTotp, matchRecoveryCode, generateTotpSecret, generateRecoveryCodes, otpauthUri } from "@/lib/totp";
+import { readTotpSecret, storeTotpSecret } from "@/lib/totp-secret";
 
 const DUMMY_PASSWORD_HASH = "scrypt$1$32768$8$3$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
 const enrollmentPurpose = (secret: string) => `2FA_ENROLL:${createHash("sha256").update(secret).digest("hex")}`;
@@ -59,12 +60,13 @@ async function handlePost(req: NextRequest) {
   if (active?.tenant.enforceTwoFactor && !user.totpEnabled) {
     if (!body.enrollment) {
       const secret = generateTotpSecret();
-      await db.user.update({ where: { id: user.id }, data: { totpPendingSecret: secret } });
+      await db.user.update({ where: { id: user.id }, data: { totpPendingSecret: storeTotpSecret(secret) } });
       const challenge = await db.authChallenge.create({ data: { userId: user.id, purpose: enrollmentPurpose(secret), expiresAt: new Date(Date.now() + 5 * 60_000) } });
       // Password proof grants enrollment only: there is no session/cookie/token.
       return jsonOk({ requiresEnrollment: true, challenge: challenge.id, secret, uri: otpauthUri(secret, user.email) });
     }
-    const secret = user.totpPendingSecret;
+    const storedPending = user.totpPendingSecret;
+    const secret = readTotpSecret(storedPending);
     const challenge = body.challenge ? await db.authChallenge.findUnique({ where: { id: body.challenge } }) : null;
     if (!secret || !challenge || challenge.userId !== user.id || challenge.purpose !== enrollmentPurpose(secret) || challenge.expiresAt <= new Date() || challenge.attempts >= 5) return jsonError("Enrollment expired; start again", 401);
     if (!verifyTotp(secret, body.otp ?? "")) {
@@ -75,7 +77,7 @@ async function handlePost(req: NextRequest) {
     const enrolled = await db.$transaction(async (tx) => {
       const consumed = await tx.authChallenge.deleteMany({ where: { id: challenge.id, userId: user.id, purpose: enrollmentPurpose(secret), expiresAt: { gt: new Date() }, attempts: { lt: 5 } } });
       if (consumed.count !== 1) return false;
-      const changed = await tx.user.updateMany({ where: { id: user.id, totpEnabled: false, totpPendingSecret: secret }, data: { totpEnabled: true, totpSecret: secret, totpPendingSecret: null, totpRecoveryCodes: JSON.stringify(recovery.hashes) } });
+      const changed = await tx.user.updateMany({ where: { id: user.id, totpEnabled: false, totpPendingSecret: storedPending }, data: { totpEnabled: true, totpSecret: storedPending, totpPendingSecret: null, totpRecoveryCodes: JSON.stringify(recovery.hashes) } });
       if (changed.count !== 1) throw new Response(JSON.stringify({ error: "Enrollment changed; start again" }), { status: 409, headers: { "content-type": "application/json" } });
       await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
       return true;
@@ -103,7 +105,7 @@ async function handlePost(req: NextRequest) {
       return jsonError("Verification session expired - start again", 401);
     }
 
-    const okTotp = verifyTotp(user.totpSecret, otp);
+    const okTotp = verifyTotp(readTotpSecret(user.totpSecret) ?? "", otp);
     let usedRecovery = false;
     if (!okTotp && user.totpRecoveryCodes) {
       const hashes = JSON.parse(user.totpRecoveryCodes) as string[];

@@ -98,7 +98,7 @@ beforeAll(() => {
                 hashes: [sha256hex(`leaf-${idx}`)],
                 logIndex: idx,
                 rootHash: sha256hex(`root-${idx}`),
-                treeSize: submitted.length,
+                treeSize: LOG_BASE + submitted.length,
               },
             },
           },
@@ -152,9 +152,10 @@ describe("rekor witnessing (mock log, in-process lib)", () => {
     // The row carries what a monitor needs, and it self-verifies.
     expect(w.statement.format).toBe(WITNESS_STATEMENT_FORMAT);
     expect(w.statement.keyFingerprint).toBe(portalKeyFingerprint(key.publicKeyPem));
-    expect(w.logIndex).toBe(0);
+    expect(w.logIndex).toBe(LOG_BASE); // above 2^31, read back from a BIGINT column
     expect(w.inclusionProof).not.toBeNull();
-    expect((w.inclusionProof as { treeSize?: number }).treeSize).toBe(1);
+    expect((w.inclusionProof as { treeSize?: number }).treeSize).toBe(LOG_BASE + 1);
+    expect(w.treeSize).toBe(LOG_BASE + 1);
     expect(verifyWitness(w, key.publicKeyPem)).toEqual({ ok: true });
   });
 

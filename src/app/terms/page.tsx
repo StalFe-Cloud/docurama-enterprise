@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BrandLogo, BRAND_LEGAL_NAME, BRAND_LEGAL_STATUS, BRAND_ADDRESS } from "@/components/brand/logo";
+import { BrandLogo, BRAND_LEGAL_NAME, BRAND_REGISTRATION, BRAND_ADDRESS } from "@/components/brand/logo";
 import { MarketingHomeLink } from "@/components/brand/home-link";
 
 export const metadata: Metadata = {
@@ -35,7 +35,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-semibold tracking-tight">1. The service</h2>
             <p className="mt-3">
-              Docurama is a document and electronic signature platform operated by {BRAND_LEGAL_NAME} ({BRAND_LEGAL_STATUS}), {BRAND_ADDRESS}.
+              Docurama is a document and electronic signature platform operated by {BRAND_LEGAL_NAME} ({BRAND_REGISTRATION}), {BRAND_ADDRESS}.
               It lets organizations prepare documents, collect signatures through personal signing
               links, seal completed documents with cryptographic digests and timestamps, and produce
               evidence records and public verification. These terms govern your use of the platform.

@@ -283,7 +283,7 @@ async function finishSealedPdf(kit: Kit, input: SealedPdfBase): Promise<Uint8Arr
     text(line, { size: 8.5, color: MUTED }); y -= 11;
   }
   y = M + 20;
-  text(`Docurama by VOIRIA SASU, 1 Rue Marguerin, 75014 Paris, France. Seal format docurama-seal/2, PDF signature PAdES (ETSI EN 319 142).`, { size: 6.5, color: MUTED });
+  text(`Docurama by VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France. Seal format docurama-seal/2, PDF signature PAdES (ETSI EN 319 142).`, { size: 6.5, color: MUTED });
 
   addSignaturePlaceholder(pdf, page, {
     name: input.identity.label,

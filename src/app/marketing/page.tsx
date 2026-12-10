@@ -20,7 +20,7 @@ export default function MarketingPreviewPage() {
             "@context": "https://schema.org",
             "@type": "Organization",
             name: "Docurama",
-            legalName: "VOIRIA SASU",
+            legalName: "VOIRIA SAS",
             url: "https://docurama.eu",
             logo: "https://docurama.eu/brand/docurama-mark.svg",
             email: "support@docurama.eu",

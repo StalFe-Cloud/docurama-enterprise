@@ -2,7 +2,7 @@
  * Docurama platform provisioning catalog for docurama.eu.
  *
  * Single source of truth for:
- *  - Company identity (VOIRIA SASU, 1 Rue Marguerin, 75014 Paris, France).
+ *  - Company identity (VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France).
  *    Fields marked "to be updated" are placeholders the operator completes later.
  *  - The 12 role-based email addresses (transactional, business, legal/privacy,
  *    RFC 5321/2142 standards) with mailbox vs alias semantics.
@@ -29,12 +29,12 @@ export interface CompanyProfile {
 }
 
 export const COMPANY: CompanyProfile = {
-  legalName: "VOIRIA SASU",
+  legalName: "VOIRIA SAS",
   address: "1 Rue Marguerin, 75014 Paris, France",
   country: "France",
-  registrationNumber: "Pending registration (company in formation)",
-  vatNumber: "Pending registration",
-  shareCapital: "Pending registration",
+  registrationNumber: "SIREN 131 914 012 (SIRET 131 914 012 00011)",
+  vatNumber: "FR90131914012",
+  shareCapital: "3 786,00 € (fixed)",
   dpoEmail: "privacy@docurama.eu",
   legalEmail: "legal@docurama.eu",
   securityEmail: "security@docurama.eu",

@@ -113,7 +113,7 @@ function VerifyInner() {
         <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
           Verification recomputes the seal from the recorded evidence: the signed file&apos;s
           fingerprint, the signer roster, the audit trail and the entered field values. The document
-          file itself is never exposed. VOIRIA SASU - 1 Rue Marguerin, 75014 Paris, France.
+          file itself is never exposed. VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France.
         </p>
       </main>
     </div>

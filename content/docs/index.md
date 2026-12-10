@@ -7,7 +7,7 @@ tags: [overview, introduction]
 ---
 
 Docurama is an electronic signature platform built and hosted in the European
-Union by VOIRIA SASU (Paris). It wraps a document, its recipients and its full
+Union by VOIRIA SAS (Paris). It wraps a document, its recipients and its full
 event ledger into an **envelope**, collects signatures, seals the result, and
 publishes a public verification code that anyone can check without an account.
 

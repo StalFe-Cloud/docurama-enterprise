@@ -126,7 +126,7 @@ const FAQS = [
   },
   {
     q: "Is Docurama an EU company, and where is my data?",
-    a: "Docurama is a product of VOIRIA SASU (company in formation), 1 Rue Marguerin, 75014 Paris, France. Customer documents and signing evidence are processed and stored in the European Union.",
+    a: "Docurama is a product of VOIRIA SAS (SIREN 131 914 012), 1 Rue Marguerin, 75014 Paris, France. Customer documents and signing evidence are processed and stored in the European Union.",
   },
   {
     q: "Are the signatures legally valid?",

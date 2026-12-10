@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
       ``,
       `Triage in the admin console: Enterprise leads (id ${lead.id}).`,
       ``,
-      `VOIRIA SASU - 1 Rue Marguerin, 75014 Paris, France`,
+      `VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France`,
     ].join("\n"),
   });
 

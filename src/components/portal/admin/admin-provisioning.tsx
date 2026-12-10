@@ -3,7 +3,7 @@
 /**
  * Admin - Email & DNS provisioning for docurama.eu.
  *
- * One console for the VOIRIA SASU (Docurama) digital identity:
+ * One console for the VOIRIA SAS (Docurama) digital identity:
  *  - Company identity card (legal entity, Paris address, fill-in registry data).
  *  - The 12 role-based mailboxes/aliases (transactional, business, legal/privacy,
  *    RFC 5321/2142) with provision / round-trip test actions.
@@ -124,7 +124,7 @@ export function AdminProvisioning() {
     <div className="space-y-6">
       <PageHeader
         title="Email & DNS"
-        description="VOIRIA SASU (Docurama) digital identity on docurama.eu - mailboxes, sub-domains, DNS deliverability records (SPF, DKIM, DMARC, MTA-STS) and the exportable zone file."
+        description="VOIRIA SAS (Docurama) digital identity on docurama.eu - mailboxes, sub-domains, DNS deliverability records (SPF, DKIM, DMARC, MTA-STS) and the exportable zone file."
         actions={
           <Button
             variant="outline" size="sm" className="h-11"

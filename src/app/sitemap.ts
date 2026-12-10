@@ -1,40 +1,21 @@
 import type { MetadataRoute } from "next";
-import { listBlogPosts } from "@/lib/blog";
-
-/** Public sitemap for the docurama.eu marketing and trust surfaces. */
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://docurama.eu";
-  const now = new Date();
-  const routes: { path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" | "yearly" }[] = [
-    { path: "/", priority: 1.0, changeFrequency: "weekly" },
-    { path: "/marketing", priority: 0.8, changeFrequency: "weekly" },
-    { path: "/verify", priority: 0.9, changeFrequency: "weekly" },
-    { path: "/docs", priority: 0.8, changeFrequency: "weekly" },
-    { path: "/developers", priority: 0.7, changeFrequency: "weekly" },
-    { path: "/status", priority: 0.7, changeFrequency: "daily" },
-    { path: "/security", priority: 0.6, changeFrequency: "monthly" },
-    { path: "/enterprise", priority: 0.7, changeFrequency: "monthly" },
-    { path: "/privacy", priority: 0.4, changeFrequency: "yearly" },
-    { path: "/terms", priority: 0.4, changeFrequency: "yearly" },
-    { path: "/modeles-de-contrats", priority: 0.6, changeFrequency: "weekly" },
-    { path: "/mail", priority: 0.2, changeFrequency: "yearly" },
-    { path: "/welcome", priority: 0.8, changeFrequency: "weekly" },
-    { path: "/login", priority: 0.5, changeFrequency: "monthly" },
-    { path: "/blog", priority: 0.7, changeFrequency: "weekly" },
-  ];
-  const posts = listBlogPosts().map((p) => ({
-    url: `${base}/blog/${p.slug}`,
-    lastModified: new Date(`${p.date}T00:00:00Z`),
-    changeFrequency: "monthly" as const,
-    priority: 0.6,
-  }));
-  return [
-    ...routes.map((r) => ({
-      url: `${base}${r.path}`,
-      lastModified: now,
-      changeFrequency: r.changeFrequency,
-      priority: r.priority,
-    })),
-    ...posts,
-  ];
+import { getDocsNav } from "@/lib/docs";
+import { listBlogPosts, blogTagCloud, BLOG_PAGE_SIZE } from "@/lib/blog";
+import { SITE_URL, AUTHOR_PATH } from "@/lib/seo";
+export const dynamic="force-dynamic";
+/** Canonical public pages only. Blog URLs live in the chunked sitemap index. */
+export default function sitemap():MetadataRoute.Sitemap {
+  const paths=new Set(["/","/blog","/blog/topics","/docs","/developers","/verify","/security","/enterprise","/privacy","/terms","/modeles-de-contrats",AUTHOR_PATH]);
+  for(const group of getDocsNav()) for(const doc of group.items){
+    const slug=doc.slug.replace(/(?:^|\/)index$/, "");
+    paths.add(slug?`/docs/${slug}`:"/docs");
+  }
+  const pages=Math.ceil(listBlogPosts().length/BLOG_PAGE_SIZE);
+  for(let p=2;p<=pages;p++) paths.add(`/blog/page/${p}`);
+  for(const {tag,count} of blogTagCloud()){
+    paths.add(`/blog/topics/${tag}`);
+    for(let p=2;p<=Math.ceil(count/BLOG_PAGE_SIZE);p++) paths.add(`/blog/topics/${tag}/page/${p}`);
+  }
+  // Omit lastModified when there is no reliable editorial modification date.
+  return [...paths].sort().map((path)=>({url:SITE_URL+path}));
 }

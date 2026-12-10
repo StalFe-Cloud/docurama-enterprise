@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
 import { HeroDemo } from "@/components/marketing/hero-demo";
 import { Playground } from "@/components/marketing/playground/playground";
+import { KnowledgeLinks } from "@/components/marketing/knowledge-links";
 import { TableDemo } from "@/components/marketing/table-demo";
 import { VerifyDemo } from "@/components/marketing/verify-demo";
 import { LiveExamples } from "@/components/marketing/live-examples";
@@ -547,6 +548,8 @@ export function MarketingPage() {
           </div>
         </div>
       </section>
+
+      <KnowledgeLinks />
 
       {/* Footer */}
       <footer className="bg-muted/40">

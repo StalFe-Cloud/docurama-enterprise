@@ -1,125 +1,48 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { BrandLogo } from "@/components/brand/logo";
-import { MarketingHomeLink } from "@/components/brand/home-link";
-import { getBlogPost, listBlogPosts, formatDate } from "@/lib/blog";
+import { getBlogPost, formatDate, relatedBlogPosts, getBlogTopic } from "@/lib/blog";
+import { articleSchema, safeJsonLd, BLOG_AUTHOR, AUTHOR_PATH, SITE_URL } from "@/lib/seo";
 import { MarkdownBody } from "@/components/docs/markdown-body";
-import { ScrollTop } from "@/components/marketing/scroll-top";
-import { ArrowLeft, CalendarDays, Clock, User } from "lucide-react";
-
+import { BlogLayout } from "@/components/blog/blog-layout";
 export const dynamic = "force-dynamic";
-
 type Props = { params: Promise<{ slug: string }> };
-
-export function generateStaticParams() {
-  return listBlogPosts().map((p) => ({ slug: p.slug }));
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const post = getBlogPost(slug);
-  if (!post) return { title: "Post not found · Docurama" };
+export async function generateMetadata({params}:Props):Promise<Metadata> {
+  const {slug}=await params;
+  const post=getBlogPost(slug);
+  if(!post) return {title:"Article not found | Docurama",robots:{index:false,follow:false}};
   return {
-    alternates: { canonical: `/blog/${post.slug}` },
-    title: `${post.title} · Docurama Blog`,
-    description: post.description,
-    openGraph: {
-      title: post.title,
-      description: post.description,
-      type: "article",
-      publishedTime: post.date,
-      siteName: "Docurama",
-    },
+    title:`${post.title} | Docurama`,description:post.description,
+    alternates:{canonical:`/blog/${post.slug}`,types:{"text/plain":`/blog/${post.slug}/plain.txt`}},authors:[{name:post.author,...(post.author===BLOG_AUTHOR?{url:AUTHOR_PATH}:{})}],
+    robots:{index:true,follow:true,"max-snippet":-1,"max-image-preview":"large"},
+    openGraph:{type:"article",url:`${SITE_URL}/blog/${post.slug}`,title:post.title,description:post.description,publishedTime:post.date,modifiedTime:post.updated,authors:[post.author],siteName:"Docurama"},
+    twitter:{card:"summary",title:post.title,description:post.description},
   };
 }
-
-export default async function BlogPostPage({ params }: Props) {
-  const { slug } = await params;
-  const post = getBlogPost(slug);
-  if (!post) notFound();
-
-  const related = listBlogPosts()
-    .filter((p) => p.slug !== post.slug && p.tags.some((t) => post.tags.includes(t)))
-    .slice(0, 2);
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: post.title,
-    description: post.description,
-    datePublished: post.date,
-    author: { "@type": "Organization", name: post.author },
-    publisher: { "@type": "Organization", name: "Docurama", legalName: "VOIRIA SASU" },
-    mainEntityOfPage: `https://docurama.eu/blog/${post.slug}`,
-  };
-
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <MarketingHomeLink><BrandLogo size="sm" /></MarketingHomeLink>
-            <Link href="/blog" className="text-xs font-medium text-muted-foreground hover:text-foreground">Blog</Link>
-          </div>
-          <Link href="/docs" className="text-xs font-medium text-muted-foreground hover:text-foreground">
-            Documentation
-          </Link>
+export default async function BlogPostPage({params}:Props) {
+  const {slug}=await params;
+  const post=getBlogPost(slug);
+  if(!post) notFound();
+  const related=relatedBlogPosts(post);
+  return <BlogLayout>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{__html:safeJsonLd(articleSchema(post))}} />
+    <div className="mx-auto max-w-3xl">
+      <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground"><Link href="/">Home</Link> / <Link href="/blog">Knowledge</Link> / <span>{post.title}</span></nav>
+      <article className="mt-8">
+        <nav aria-label="Article topics" className="flex flex-wrap gap-2">{post.tags.map((tag)=><Link key={tag} href={`/blog/topics/${tag}`} className="rounded-full border px-3 py-1 text-xs">{getBlogTopic(tag).title}</Link>)}</nav>
+        <h1 className="mt-5 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{post.title}</h1>
+        <p className="mt-4 text-lg leading-8 text-muted-foreground">{post.description}</p>
+        <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-b pb-6 text-sm text-muted-foreground">
+          {post.author===BLOG_AUTHOR?<Link rel="author" href={AUTHOR_PATH}>{post.author}</Link>:<span>{post.author}</span>}
+          <span>Published <time dateTime={post.date}>{formatDate(post.date)}</time></span>
+          {post.updated&&post.updated!==post.date&&<span>Updated <time dateTime={post.updated}>{formatDate(post.updated)}</time></span>}
+          <span>{post.readingMinutes} min read</span>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">
-        <article>
-          <div className="flex flex-wrap gap-2">
-            {post.tags.map((t) => (
-              <span key={t} className="rounded-full border bg-card px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">{t}</span>
-            ))}
-          </div>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{post.title}</h1>
-          <p className="mt-3 text-base leading-relaxed text-muted-foreground">{post.description}</p>
-          <div className="mt-4 flex flex-wrap items-center gap-4 border-b pb-6 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5"><User className="h-3.5 w-3.5" aria-hidden /> {post.author}</span>
-            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden /> {formatDate(post.date)}</span>
-            <span className="inline-flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" aria-hidden /> {post.readingMinutes} min read</span>
-          </div>
-
-          <MarkdownBody>{post.content}</MarkdownBody>
-        </article>
-
-        {related.length > 0 && (
-          <section className="mt-14 border-t pt-8" aria-label="Related posts">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Keep reading</p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {related.map((p) => (
-                <Link key={p.slug} href={`/blog/${p.slug}`} className="group rounded-xl border bg-card p-5 transition-colors hover:border-primary/50">
-                  <h2 className="text-sm font-semibold leading-snug group-hover:text-primary">{p.title}</h2>
-                  <p className="mt-1.5 text-xs text-muted-foreground">{formatDate(p.date)}</p>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <div className="mt-10 border-t pt-6">
-          <Link href="/blog" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> All posts
-          </Link>
-        </div>
-      </main>
-
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-3xl flex-col items-center gap-2 px-4 py-8 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
-          <p>© 2026 VOIRIA SASU · Paris, France</p>
-          <div className="flex gap-4">
-            <Link href="/docs" className="hover:text-foreground">Documentation</Link>
-            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-            <Link href="/terms" className="hover:text-foreground">Terms</Link>
-          </div>
-        </div>
-      </footer>
-
-      <ScrollTop />
+        <MarkdownBody>{post.content}</MarkdownBody>
+      </article>
+      <aside className="mt-10 rounded-xl border bg-muted/30 p-6"><h2 className="font-semibold">Put the guide into practice</h2><p className="mt-2 text-sm leading-7">Use a non-sensitive sample in the <Link className="underline" href="/docs/getting-started/tutorial-send-first-envelope">signing tutorial</Link> and compare the results with the <Link className="underline" href="/docs/compliance/eidas">documented assurance limits</Link>. See the <Link className="underline" href="/docs">documentation</Link> for deployment-specific setup.</p></aside>
+      {related.length>0&&<section aria-label="Related articles" className="mt-12 border-t pt-8"><h2 className="text-xl font-semibold">Related reading</h2><div className="mt-5 grid gap-4 sm:grid-cols-2">{related.map((p)=><Link key={p.slug} href={`/blog/${p.slug}`} className="rounded-xl border p-5 hover:border-primary"><h3 className="font-semibold">{p.title}</h3><p className="mt-2 text-sm leading-6 text-muted-foreground">{p.description}</p></Link>)}</div></section>}
+      <p className="mt-10 text-sm"><Link className="underline" href="/blog">Browse all knowledge articles</Link></p>
     </div>
-  );
+  </BlogLayout>;
 }

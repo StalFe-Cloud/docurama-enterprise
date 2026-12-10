@@ -1,34 +1,10 @@
 import type { MetadataRoute } from "next";
-
-/**
- * robots.txt for docurama.eu. Public surfaces (marketing, verify, docs,
- * status, security, welcome, login) are crawlable. Authenticated portal
- * surfaces and internal APIs are not.
- */
-export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: [
-          "/admin",
-          "/settings",
-          "/documents",
-          "/templates",
-          "/sign",
-          "/reset-password",
-          "/api/admin",
-          "/api/workspace",
-          "/api/auth",
-          "/api/onboarding",
-          "/api/invitations",
-          "/api/sign",
-          "/api/enterprise-lead",
-          "/invite/",
-        ],
-      },
-    ],
-    sitemap: "https://docurama.eu/sitemap.xml",
-  };
+const privatePaths=["/admin","/settings","/documents","/templates","/sign/","/sign$","/invite/","/reset-password","/login","/welcome","/api/","/content/","/editorial/"];
+/** Crawl policy is not access control. Authentication still protects private data. */
+export default function robots():MetadataRoute.Robots {
+  return {rules:[
+    {userAgent:"*",allow:"/",disallow:privatePaths},
+    // Repeat restrictions: a named group does not inherit the wildcard group.
+    {userAgent:["OAI-SearchBot","ChatGPT-User"],allow:"/",disallow:privatePaths},
+  ],sitemap:"https://docurama.eu/sitemap-index.xml"};
 }

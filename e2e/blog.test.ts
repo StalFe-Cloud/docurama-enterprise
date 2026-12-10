@@ -40,10 +40,12 @@ test.each(["\n", "\r\n"])("frontmatter metadata and draft state survive line end
     title: "Quoted title",
     description: "A team's signing workflow",
     date: "2026-09-19",
+    updated: undefined,
     author: "Example Team",
     tags: ["product", "security"],
     draft: true,
     content,
+    wordCount: 4,
     readingMinutes: 1,
   });
 });

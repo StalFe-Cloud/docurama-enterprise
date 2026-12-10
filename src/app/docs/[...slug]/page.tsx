@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { BrandLogo, BRAND_LEGAL_NAME } from "@/components/brand/logo";
 import { MarketingHomeLink } from "@/components/brand/home-link";
+import { KnowledgeLinks } from "@/components/marketing/knowledge-links";
 import { getDocArticle, getDocsNav } from "@/lib/docs";
 import { MarkdownBody } from "@/components/docs/markdown-body";
 import { ScrollTop } from "@/components/marketing/scroll-top";
@@ -23,6 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!doc) return { title: "Documentation · Docurama" };
 
   return {
+    alternates: { canonical: `/docs/${doc.meta.slug.replace(/(?:^|\/)index$/, "")}` },
     title: `${doc.meta.title} · Docurama Documentation`,
     description: doc.meta.description || "Docurama developer and user documentation.",
   };
@@ -184,6 +186,7 @@ export default async function DocArticlePage({ params }: Props) {
         </aside>
       </div>
 
+      <KnowledgeLinks />
       <ScrollTop />
     </div>
   );

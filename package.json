@@ -13,7 +13,9 @@
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
     "test:e2e": "bash e2e/run.sh",
-    "test:e2e:seed": "bun e2e/seed.ts"
+    "test:e2e:seed": "bun e2e/seed.ts",
+    "content:index": "node --experimental-strip-types scripts/content/index.mjs",
+    "test:content": "bun test tests/content-library.test.ts e2e/blog.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1135.0",

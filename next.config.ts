@@ -35,6 +35,13 @@ const nextConfig: NextConfig = {
   // F3 (docs/IMPROVEMENT-PLAN.md): type errors fail the build again.
   // Kept clean via `bunx tsc --noEmit`, enforced in CI (scripts/ci-over-ssh.sh).
   reactStrictMode: false,
+  // The knowledge library is read from content/blog at runtime (cloud mounts the
+  // full corpus there read-only), so keep it out of the server file traces.
+  outputFileTracingExcludes: { "/*": ["./content/editorial/**/*", "./content/blog/**/*"] },
+  // Root-level shard URLs avoid sitemap directory-scope ambiguity.
+  async rewrites() {
+    return [{ source: "/sitemap-blog-:id(\\d+).xml", destination: "/sitemaps/blog/:id.xml" }];
+  },
   async headers() {
     return [
       {

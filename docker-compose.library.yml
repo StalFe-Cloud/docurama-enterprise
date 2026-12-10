@@ -1,0 +1,16 @@
+# Knowledge library overlay (docurama.eu only).
+#
+# The full article corpus (about 100,000 files, 1.1 GB) is not in git and not
+# in the image. Each library release is a directory on the host, mounted
+# read-only over the few posts the image carries in content/blog. Enable it in
+# the instance's .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.library.yml
+#   DOCURAMA_LIBRARY_DIR=/opt/docurama-library/releases/<release>/blog
+#
+# The directory must hold the articles plus index.json and topics.json; build
+# index.json with `bun run content:index` against the release before mounting.
+services:
+  docurama:
+    volumes:
+      - ${DOCURAMA_LIBRARY_DIR:?set DOCURAMA_LIBRARY_DIR to the library release directory}:/app/content/blog:ro

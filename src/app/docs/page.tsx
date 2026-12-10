@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BrandLogo, BRAND_LEGAL_NAME } from "@/components/brand/logo";
 import { MarketingHomeLink } from "@/components/brand/home-link";
+import { KnowledgeLinks } from "@/components/marketing/knowledge-links";
 import { API_REFERENCE } from "@/lib/api-reference";
 import { ScrollTop } from "@/components/marketing/scroll-top";
 import { DocsSearch } from "@/components/docs/docs-search";
@@ -422,6 +423,7 @@ export default function DocsPage() {
           </footer>
         </main>
       </div>
+      <KnowledgeLinks />
       <ScrollTop />
 
     </div>

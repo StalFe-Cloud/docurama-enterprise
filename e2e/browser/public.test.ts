@@ -94,7 +94,7 @@ describe("public surfaces", () => {
   flow("blog index and article render the launch posts", async (b) =>
     withPage(b, async (page) => {
       await goto(page, "/blog");
-      await seeText(page, "Evidence-grade signing, explained.", 30_000);
+      await seeText(page, "Document signing, explained.", 30_000);
 
       await clickText(page, /Docurama is live/);
       await seeText(page, /Docurama is live: sign documents, prove everything/);
@@ -105,8 +105,8 @@ describe("public surfaces", () => {
       // The pricing table inside the post renders its rows.
       await scrollToText(page, /Business/);
 
-      await clickByName(page, /All posts/);
-      await seeText(page, "Evidence-grade signing, explained.");
+      await clickByName(page, /Browse all knowledge articles/);
+      await seeText(page, "Document signing, explained.");
     }));
 
   /* ── platform-pages.yaml ───────────────────────────────────────────────── */

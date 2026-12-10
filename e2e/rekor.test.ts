@@ -26,6 +26,7 @@ import {
   WITNESS_STATEMENT_FORMAT,
 } from "../src/lib/rekor";
 import { getOrCreatePortalKey, portalKeyFingerprint } from "../src/lib/transparency";
+const LOG_BASE = 3_820_462_515;
 
 const BASE = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const sha256hex = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
@@ -59,7 +60,8 @@ beforeAll(() => {
         const entry = (await req.json()) as SubmittedEntry;
         submitted.push(entry);
         const uuid = sha256hex(canonicalJson(entry));
-        const logIndex = submitted.length - 1;
+        // Real Rekor indexes are past 2^31 (a 32-bit column overflowed in production).
+        const logIndex = LOG_BASE + submitted.length - 1;
         const record = {
           [uuid]: {
             body: Buffer.from(canonicalJson(entry), "utf8").toString("base64"),
@@ -72,7 +74,7 @@ beforeAll(() => {
                 hashes: [sha256hex(`leaf-${logIndex}`)],
                 logIndex,
                 rootHash: sha256hex(`root-${logIndex}`),
-                treeSize: submitted.length,
+                treeSize: LOG_BASE + submitted.length,
               },
             },
           },
@@ -81,7 +83,7 @@ beforeAll(() => {
       }
       if (req.method === "GET" && url.pathname === "/api/v1/log/entries") {
         const idx = Number(url.searchParams.get("logIndex"));
-        const entry = submitted[idx];
+        const entry = submitted[idx - LOG_BASE];
         if (!entry) return new Response("{}", { status: 404 });
         const uuid = sha256hex(canonicalJson(entry));
         const record = {
@@ -241,6 +243,7 @@ describe("rekor witness on the public endpoints (dev server)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { witness?: { logIndex: number } };
     expect(typeof body.witness?.logIndex).toBe("number");
+    expect(body.witness!.logIndex).toBeGreaterThan(2 ** 31);
   });
 
   test("without a witness row the checkpoint stays clean (TOFU-only)", async () => {

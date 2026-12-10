@@ -610,8 +610,8 @@ model RekorWitness {
   keyFingerprint String // SHA-256 of the portal key's SPKI DER
   rekorUrl       String // base URL of the log the entry lives in
   entryUUID      String // Rekor entry id (= hash of the entry body)
-  logIndex       Int
-  treeSize       Int? // at inclusion-proof fetch time
+  logIndex       BigInt // Rekor's global index passed 2^31 in 2026
+  treeSize       BigInt? // at inclusion-proof fetch time
   integratedTime DateTime
   statement      String // canonical JSON — exactly the bytes signed and hashed
   statementHash  String // SHA-256 of the statement, what the hashedrekord commits to

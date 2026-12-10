@@ -81,7 +81,7 @@ export type WitnessRowPublic = {
 
 type WitnessRow = {
   subject: string; keyFingerprint: string; rekorUrl: string; entryUUID: string;
-  logIndex: number; treeSize: number | null; integratedTime: Date;
+  logIndex: bigint; treeSize: bigint | null; integratedTime: Date;
   statement: string; statementHash: string; signature: string;
   inclusionProof: string | null;
 };
@@ -93,8 +93,9 @@ function toPublic(row: WitnessRow): WitnessRowPublic {
     rekorUrl: row.rekorUrl,
     entryUUID: row.entryUUID,
     entryUrl: `${row.rekorUrl}/api/v1/log/entries?logIndex=${row.logIndex}`,
-    logIndex: row.logIndex,
-    treeSize: row.treeSize,
+    // Stored as BIGINT; public JSON stays numeric (indexes are far below 2^53).
+    logIndex: Number(row.logIndex),
+    treeSize: row.treeSize === null ? null : Number(row.treeSize),
     integratedTime: row.integratedTime.toISOString(),
     statement: JSON.parse(row.statement) as WitnessStatement,
     statementHash: row.statementHash,
@@ -186,14 +187,14 @@ export async function witnessPortalKey(opts: { force?: boolean } = {}): Promise<
         where: { id: "portal-key" },
         create: {
           id: "portal-key", subject: "portal-key", keyFingerprint: fingerprint,
-          rekorUrl, entryUUID, logIndex: first.logIndex, treeSize,
+          rekorUrl, entryUUID, logIndex: BigInt(first.logIndex), treeSize: treeSize === null ? null : BigInt(treeSize),
           integratedTime: new Date(first.integratedTime * 1000),
           statement: statementJson, statementHash, signature,
           inclusionProof: inclusionProof ? JSON.stringify(inclusionProof) : null,
         },
         update: {
           subject: "portal-key", keyFingerprint: fingerprint,
-          rekorUrl, entryUUID, logIndex: first.logIndex, treeSize,
+          rekorUrl, entryUUID, logIndex: BigInt(first.logIndex), treeSize: treeSize === null ? null : BigInt(treeSize),
           integratedTime: new Date(first.integratedTime * 1000),
           statement: statementJson, statementHash, signature,
           inclusionProof: inclusionProof ? JSON.stringify(inclusionProof) : null,

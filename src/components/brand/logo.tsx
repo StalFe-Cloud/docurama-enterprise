@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
  */
 
 export const BRAND_LEGAL_NAME = "VOIRIA SAS";
-/** Registry identifier shown next to the legal name (annuaire-entreprises.data.gouv.fr, SIREN 131 914 012). */
-export const BRAND_REGISTRATION = "SIREN 131 914 012";
+/** Registration shown next to the legal name, as on the Kbis: SAS with a single shareholder, capital EUR 3,786, RCS Paris since 2026-11-04. */
+export const BRAND_REGISTRATION = "RCS Paris 131 914 012";
 export const BRAND_ADDRESS = "1 Rue Marguerin, 75014 Paris, France";
 export const BRAND_LEGAL_LINE = `${BRAND_LEGAL_NAME} - ${BRAND_ADDRESS}`;
 

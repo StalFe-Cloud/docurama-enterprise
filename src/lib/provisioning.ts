@@ -32,7 +32,7 @@ export const COMPANY: CompanyProfile = {
   legalName: "VOIRIA SAS",
   address: "1 Rue Marguerin, 75014 Paris, France",
   country: "France",
-  registrationNumber: "SIREN 131 914 012 (SIRET 131 914 012 00011)",
+  registrationNumber: "131 914 012 R.C.S. Paris (SIRET 131 914 012 00011)",
   vatNumber: "FR90131914012",
   shareCapital: "3 786,00 € (fixed)",
   dpoEmail: "privacy@docurama.eu",

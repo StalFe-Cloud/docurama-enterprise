@@ -54,7 +54,7 @@ export default async function LegalDocsPage() {
             Politiques de Sécurité, RGPD & Engagements eIDAS
           </h1>
           <p className="text-base text-muted-foreground max-w-3xl">
-            Docurama est une marque de VOIRIA, SAS au capital de 3 786 €, SIREN 131 914 012, siège social 1 rue Marguerin, 75014 Paris. Docurama met en œuvre des workflows de signature électronique alignés eIDAS, avec un traitement et un hébergement des données dans l'Union européenne. Docurama n'est pas un prestataire de services de confiance qualifié et n'émet pas de certificats qualifiés.
+            Docurama est une marque de VOIRIA, société par actions simplifiée à associé unique au capital de 3 786 €, immatriculée au RCS de Paris sous le numéro 131 914 012, dont le siège social est situé 1 rue Marguerin, 75014 Paris. Docurama met en œuvre des workflows de signature électronique alignés eIDAS, avec un traitement et un hébergement des données dans l'Union européenne. Docurama n'est pas un prestataire de services de confiance qualifié et n'émet pas de certificats qualifiés.
           </p>
         </div>
 

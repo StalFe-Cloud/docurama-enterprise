@@ -18,7 +18,7 @@ import { requestOrigin } from "@/lib/onboarding";
 import { requestClientIp } from "@/lib/request-metadata";
 import { REALIZED_AUTH_LABELS, effectiveSignerAuthMethod, methodChannels, type RealizedAuthMethod } from "@/lib/signing-policy";
 import {
-  SIGN_SESSION_COOKIE, SignerAuthError, consumeSignerSessions, establishAccountSignerSession, issueSignerChallenge,
+  SIGN_SESSION_COOKIE, SignerAuthError, consumeSignerSessions, establishAccountSignerSession, issueSignerChallenge, maskEmail,
   otpRequestAllowed, readSignerSession, realizedAuthMethod, sessionSatisfies, signSessionCookieAttributes, verifySignerChallenge,
 } from "@/lib/signer-auth";
 import { SmsDeliveryError } from "@/lib/sms";
@@ -119,14 +119,24 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
 async function verificationGate(token: string, rawSession: string | undefined): Promise<RealizedAuthMethod> {
   const recipient = await db.recipient.findUnique({
     where: { accessToken: token },
-    select: { id: true, authMethod: true, envelope: { select: { tenant: { select: { esignPrefs: { select: { requireReauth: true, part11Mode: true } } } } } } },
+    select: { id: true, email: true, authMethod: true, envelope: { select: { tenant: { select: { esignPrefs: { select: { requireReauth: true, part11Mode: true } } } } } } },
   });
   if (!recipient) throw jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
   const method = effectiveSignerAuthMethod(recipient.authMethod, recipient.envelope.tenant.esignPrefs);
   if (method === "EMAIL") return "EMAIL_LINK";
   const session = await readSignerSession(recipient.id, rawSession);
   if (!session || !sessionSatisfies(method, session.channels)) {
-    throw jsonError("Verify your identity before signing: request the code on this page and enter it.", 403);
+    // The page verified the signer when it loaded, but a signing session
+    // lasts 15 minutes and can lapse while they read and fill in fields.
+    // `reverify` lets the page ask for a new code in place, keeping what the
+    // signer entered, instead of a dead end.
+    const me = await getSessionUser().catch(() => null);
+    const accountName = me && me.email.toLowerCase() === recipient.email.toLowerCase()
+      ? ([me.firstName, me.lastName].filter(Boolean).join(" ") || me.email) : null;
+    throw NextResponse.json({
+      error: "Verify your identity to continue: get a one-time code below. What you entered is kept.",
+      reverify: { channels: methodChannels(method), maskedEmail: maskEmail(recipient.email), accountName },
+    }, { status: 403 });
   }
   return realizedAuthMethod(method, session.channels);
 }

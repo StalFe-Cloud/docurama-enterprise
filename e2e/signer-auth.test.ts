@@ -193,6 +193,38 @@ describe("email one-time code", () => {
   });
 });
 
+describe("lapsed verification", () => {
+  test("signing after the session lapses is refused with what the page needs to verify again", async () => {
+    const e = await envelope(["EMAIL_OTP"]);
+    const r = e.recipients[0];
+    await call(r.accessToken, { op: "otp-request" });
+    const verified = await call(r.accessToken, { op: "otp-verify", code: await emailedCode(r.email) });
+    expect(verified.status).toBe(200);
+    // The 15-minute signing session runs out while the signer is still reading.
+    const longAgo = new Date(Date.now() - 20 * 60_000);
+    await db.signerChallenge.updateMany({ where: { recipientId: r.id }, data: { verifiedUntil: longAgo, lastSentAt: longAgo } });
+
+    const refused = await call(r.accessToken, { op: "sign", name: "Signer One" }, verified.cookie);
+    expect(refused.status).toBe(403);
+    expect(refused.body.reverify).toEqual({ channels: ["EMAIL"], maskedEmail: `s•••@${r.email.split("@")[1]}`, accountName: null });
+    expect(String(refused.body.error)).toContain("one-time code");
+    expect((await db.envelope.findUnique({ where: { id: e.id } }))?.status).toBe("SENT");
+
+    // A fresh code on the same page finishes the signature.
+    expect((await call(r.accessToken, { op: "otp-request" })).status).toBe(200);
+    const again = await call(r.accessToken, { op: "otp-verify", code: await emailedCode(r.email) });
+    expect(again.status).toBe(200);
+    expect((await call(r.accessToken, { op: "sign", name: "Signer One" }, again.cookie)).status).toBe(200);
+  });
+
+  test("link-only signers never get a re-verify prompt", async () => {
+    const e = await envelope(["EMAIL"]);
+    const signed = await call(e.recipients[0].accessToken, { op: "sign", name: "Signer One" });
+    expect(signed.status).toBe(200);
+    expect(signed.body.reverify).toBeUndefined();
+  });
+});
+
 describe("workspace floor", () => {
   test("requireReauth turns a link-only signer into an email-code signer", async () => {
     const e = await envelope(["EMAIL"], { requireReauth: true });

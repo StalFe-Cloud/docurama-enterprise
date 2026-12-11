@@ -77,6 +77,15 @@ export type SignBrand = {
   completedMessage: string | null; redirectUrl: string | null; redirectLabel: string | null; confetti: boolean;
 };
 
+type Reverify = { channels: Array<"EMAIL" | "SMS">; maskedEmail: string; accountName: string | null };
+
+/** The server refused a signing action because the signer's verification
+ * lapsed (sessions last 15 minutes); carries what the page needs to verify
+ * again in place. */
+class ReverifyError extends Error {
+  constructor(message: string, readonly info: Reverify) { super(message); }
+}
+
 export function PublicSign({ token, state, brand = null }: { token: string; state: SignPageState; brand?: SignBrand | null }) {
   return (
     <PortalProviders>
@@ -101,7 +110,12 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   const [sealed, setSealed] = useState(state.phase === "signed" ? state.sealed : false);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
+  // Set when signing or declining needs a fresh identity check: the page
+  // shows the code step in place and retries, keeping everything entered.
+  const [reverify, setReverify] = useState<(Reverify & { retry: "sign" | "decline" }) | null>(null);
   const viewed = useRef(false);
+  // Date holders are stamped with the signing day (UTC), as the server does.
+  const today = new Date().toISOString().slice(0, 10);
 
   // Fields the sender placed for THIS signer (text, number, dropdown, radio,
   // checkbox): filled here, checked with the rules the server applies again
@@ -113,6 +127,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
     myFields.map((f) => [f.id, state.phase === "active" && f.type === "text" && /name|nom/i.test(f.label ?? "") ? state.recipientName : ""]),
   ));
   const setField = (id: string, value: string) => setFieldValues((prev) => ({ ...prev, [id]: value }));
+  const myDates = state.phase === "active"
+    ? (state.fields ?? []).filter((f) => f.type === "date" && f.recipientEmail.toLowerCase() === state.recipientEmail.toLowerCase())
+    : [];
 
   // First open of an active link records VIEWED + DELIVERED (idempotent
   // server-side: only fires for PENDING recipients).
@@ -130,8 +147,12 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; sealed?: boolean } & Record<string, unknown>;
-    if (!res.ok) throw new Error(body.error ?? `Request failed (HTTP ${res.status})`);
+    const body = (await res.json().catch(() => ({}))) as { error?: string; sealed?: boolean; reverify?: Reverify } & Record<string, unknown>;
+    if (!res.ok) {
+      const message = body.error ?? `Request failed (HTTP ${res.status})`;
+      if (res.status === 403 && body.reverify && Array.isArray(body.reverify.channels)) throw new ReverifyError(message, body.reverify);
+      throw new Error(message);
+    }
     return body;
   };
 
@@ -158,7 +179,10 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       setSealed(!!r.sealed);
       setPhase("signed");
       if (brand?.confetti) celebrate();
-    } catch (e) { setError(e instanceof Error ? e.message : "Signing failed"); }
+    } catch (e) {
+      if (e instanceof ReverifyError) { setReverify({ ...e.info, retry: "sign" }); return; }
+      setError(e instanceof Error ? e.message : "Signing failed");
+    }
     finally { setBusy(null); }
   };
 
@@ -168,7 +192,10 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       await post({ op: "decline", reason: declineReason });
       setDeclineOpen(false);
       setPhase("terminal");
-    } catch (e) { setError(e instanceof Error ? e.message : "Declining failed"); }
+    } catch (e) {
+      if (e instanceof ReverifyError) { setDeclineOpen(false); setReverify({ ...e.info, retry: "decline" }); return; }
+      setError(e instanceof Error ? e.message : "Declining failed");
+    }
     finally { setBusy(null); }
   };
 
@@ -431,8 +458,11 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 document={state.document}
                 fields={state.fields}
                 currentRecipientEmail={state.recipientEmail}
-                onFieldClick={() => {
-                  const el = document.getElementById("sign-name-input");
+                signingDate={today}
+                onFieldClick={(f) => {
+                  // Take the signer to the input for this field, or to the name.
+                  const el = document.getElementById(`field-${f.id}`) ?? document.getElementById(`field-${f.id}-0`)
+                    ?? document.getElementById("sign-name-input");
                   el?.focus();
                   el?.scrollIntoView({ behavior: "smooth", block: "center" });
                 }}
@@ -466,12 +496,21 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   />
                 </div>
 
-                {myFields.length > 0 && (
+                {(myFields.length > 0 || myDates.length > 0) && (
                   <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
                     <p className="text-sm font-medium">Complete your details</p>
                     <p className="text-xs text-muted-foreground">
                       The sender placed these fields for you. They are recorded with your signature.
                     </p>
+                    {myDates.map((f) => (
+                      <p key={f.id} className="text-sm" data-testid="auto-date">
+                        <span className="font-medium">{fieldLabel(f)}</span>{" "}
+                        <span className="text-xs text-muted-foreground">· page {f.pageNumber}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          Filled in automatically with the date you sign: <span className="font-medium text-foreground" suppressHydrationWarning>{today}</span>
+                        </span>
+                      </p>
+                    ))}
                     {myFields.map((f) => {
                       const where = <span className="text-xs font-normal text-muted-foreground">· page {f.pageNumber}{f.type !== "checkbox" && f.required === false ? " · optional" : ""}</span>;
                       if (f.type === "checkbox") {
@@ -555,6 +594,24 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   </Label>
                 </div>
 
+                {reverify && (
+                  <VerifyGate
+                    inline
+                    state={{
+                      phase: "verify", title: state.title, code: state.code, tenantName: state.tenantName,
+                      recipientName: state.recipientName, maskedEmail: reverify.maskedEmail,
+                      channels: reverify.channels, accountName: reverify.accountName,
+                    }}
+                    post={post}
+                    submitLabel={reverify.retry === "sign" ? "Verify and sign" : "Verify and continue"}
+                    onVerified={() => {
+                      const retry = reverify.retry;
+                      setReverify(null);
+                      if (retry === "sign") void sign(); else setDeclineOpen(true);
+                    }}
+                  />
+                )}
+
                 {error && (
                   <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                     {error}
@@ -564,7 +621,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <Button
                     data-testid="sign-submit" size="lg"
-                    onClick={sign} disabled={busy !== null || !consent || name.trim().length < 2}
+                    onClick={sign} disabled={busy !== null || reverify !== null || !consent || name.trim().length < 2}
                   >
                     {busy === "sign"
                       ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing…</>
@@ -627,9 +684,15 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
  * code (email and/or SMS, per the sender's selection) or, for account holders
  * whose email matches, a one-click verified account session. Recipients never
  * need to create an account. */
-function VerifyGate({ state, post }: {
+function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Verify and continue" }: {
   state: Extract<SignPageState, { phase: "verify" }>;
   post: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  /** Shown inside the signing form when a verification lapsed. */
+  inline?: boolean;
+  /** Called once verified (the session cookie is set); default reloads the page. */
+  onVerified?: () => void;
+  /** Label of the final button (inline: what happens once verified). */
+  submitLabel?: string;
 }) {
   const [channel, setChannel] = useState<"EMAIL" | "SMS">(state.channels[0] ?? "EMAIL");
   const [done, setDone] = useState<Array<"EMAIL" | "SMS">>([]);
@@ -639,6 +702,7 @@ function VerifyGate({ state, post }: {
   const [masked, setMasked] = useState(state.maskedEmail);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState<"send" | "verify" | "account" | null>(null);
+  const finish = () => { if (onVerified) { setBusy(null); onVerified(); } else window.location.reload(); };
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -671,8 +735,8 @@ function VerifyGate({ state, post }: {
         return;
       }
       // The signing session is an HttpOnly cookie; a reload re-resolves the
-      // server state with the full signing form.
-      window.location.reload();
+      // server state with the full signing form (inline: the form is kept).
+      finish();
     } catch (e) {
       // Empty the boxes: a full six-digit field accepts no new digits, so the
       // signer could not retype after a wrong code without deleting first.
@@ -685,24 +749,33 @@ function VerifyGate({ state, post }: {
     setBusy("account"); setError(null);
     try {
       await post({ op: "verify-as-account" });
-      window.location.reload();
+      finish();
     } catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null); }
   };
 
   const both = state.channels.length > 1;
   return (
-    <Card className="mx-auto max-w-lg text-center">
-      <CardContent className="space-y-5 p-8">
-        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft">
-          <ShieldCheck className="h-7 w-7 text-primary" aria-hidden />
+    <Card className={inline ? "border-primary/40 text-center" : "mx-auto max-w-lg text-center"} data-testid={inline ? "reverify" : undefined}>
+      <CardContent className={inline ? "space-y-4 p-5" : "space-y-5 p-8"}>
+        <span className={cn("mx-auto flex items-center justify-center rounded-full bg-primary-soft", inline ? "h-10 w-10" : "h-14 w-14")}>
+          <ShieldCheck className={inline ? "h-5 w-5 text-primary" : "h-7 w-7 text-primary"} aria-hidden />
         </span>
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold">Verify it&apos;s you</h1>
-          <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">{state.recipientName}</span>, {state.tenantName} requires identity
-            verification before you sign <span className="font-medium text-foreground">{state.title}</span>. No account is needed.
-          </p>
-        </div>
+        {inline ? (
+          <div className="space-y-1" role="alert">
+            <h2 className="text-lg font-semibold">Verify it&apos;s you again</h2>
+            <p className="text-sm text-muted-foreground">
+              For your security, a verification lasts 15 minutes. Get a new code to finish. Everything you entered is kept.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <h1 className="text-2xl font-semibold">Verify it&apos;s you</h1>
+            <p className="text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">{state.recipientName}</span>, {state.tenantName} requires identity
+              verification before you sign <span className="font-medium text-foreground">{state.title}</span>. No account is needed.
+            </p>
+          </div>
+        )}
 
         {state.accountName && done.length === 0 && (
           <>
@@ -756,7 +829,7 @@ function VerifyGate({ state, post }: {
               </InputOTP>
             </div>
             <Button data-testid="otp-verify" className="w-full" onClick={verify} disabled={busy !== null || code.length < 6}>
-              {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Verifying…</> : "Verify and continue"}
+              {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Verifying…</> : submitLabel}
             </Button>
             <Button variant="ghost" size="sm" className="w-full" onClick={send} disabled={busy !== null || cooldown > 0}>
               {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend code"}

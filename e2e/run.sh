@@ -148,7 +148,7 @@ bun test e2e/mail-identity.test.ts || { echo "!! purpose mailbox and Message-ID 
 bun test e2e/signer-auth.test.ts || { echo "!! signer verification tests failed"; exit 1; }
 bun test e2e/consent.test.ts || { echo "!! signer consent tests failed"; exit 1; }
 bun test e2e/upgrade-from-production.test.ts || { echo "!! upgrade from the production release failed"; exit 1; }
-bun test e2e/fields.test.ts || { echo "!! signer field tests failed"; exit 1; }
+bun test e2e/fields.test.ts e2e/placed-fields.test.ts || { echo "!! signer field tests failed"; exit 1; }
 if [[ "${E2E_SKIP_API:-0}" != "1" ]]; then
   echo "── e2e: API-layer + evidence-layer + transparency-layer + MCP + visual tests"
   E2E_BASE_URL="$BASE_URL" bun test e2e/api.test.ts e2e/evidence.test.ts e2e/transparency.test.ts e2e/rekor.test.ts e2e/plans.test.ts e2e/webhooks.test.ts e2e/visual.test.ts || { echo "!! API/evidence/transparency/plans/webhooks/visual tests failed"; exit 1; }

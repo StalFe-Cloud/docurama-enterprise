@@ -238,7 +238,7 @@ export function AdminIntegrations() {
               {isLoading ? (
                 <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />)}</div>
               ) : (
-                <div className="docurama-scroll overflow-x-auto">
+                <div className="relative docurama-scroll overflow-x-auto">
                   <table className="w-full text-sm" aria-label="Webhook delivery log">
                     <thead>
                       <tr className="border-b bg-muted/50 text-left">

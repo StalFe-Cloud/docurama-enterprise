@@ -355,7 +355,7 @@ export function DataTable<T extends { id: string }>({
       ) : rows.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} action={emptyAction} />
       ) : (
-        <div className="docurama-scroll overflow-x-auto">
+        <div className="relative docurama-scroll overflow-x-auto">
           <table className="w-full text-sm" aria-label={ariaLabel}>
             <thead>
               <tr className="border-b bg-muted/50 text-left">

@@ -15,6 +15,7 @@ import { GET as workspaceGet } from "../[section]/route";
 import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod, type SignerAuthMethod } from "@/lib/signing-policy";
 import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
+import { checkPlacedFields } from "@/lib/placed-fields";
 
 export const dynamic = "force-dynamic";
 /** Preserve the existing list contract while moving mutations to their own route. */
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
         if (!value || typeof value !== "object" || Array.isArray(value)) throw jsonError("Invalid recipient");
         const item = value as Record<string, unknown>;
         const email = String(item.email ?? "").trim().toLowerCase();
-        const name = String(item.name ?? email).trim();
+        const name = String(item.name ?? "").trim() || email;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !name || name.length > 200) {
           throw jsonError("Every recipient must have a valid email and name");
         }
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
       if (!recipients.some((item) => item.role === "SIGNER")) return jsonError("At least one signer is required");
       const documentId = typeof data.documentId === "string" && data.documentId ? data.documentId : undefined;
       const templateId = typeof data.templateId === "string" && data.templateId ? data.templateId : undefined;
-      const fieldsJson = Array.isArray(data.fields) && data.fields.length > 0 ? JSON.stringify(data.fields) : null;
+      const signerEmails = recipients.filter((item) => item.role === "SIGNER").map((item) => item.email);
       // Paid-term catch-up is separate; capacity is decided again in the transaction.
       await currentAllowance(me.tenantId, now);
       const envelope = await serializableTransaction(async (tx) => {
@@ -89,6 +90,10 @@ export async function POST(req: NextRequest) {
           where: { id: templateId, OR: [{ tenantId }, { isBuiltIn: true }] },
         }) : null;
         if (templateId && !template) throw jsonError("Template not found in this workspace", 404);
+        // Placed fields must sit on the document and belong to a signer (src/lib/placed-fields.ts).
+        const placed = checkPlacedFields(data.fields, signerEmails, Math.max(1, document ? document.pageCount : template?.pages ?? 1));
+        if (!placed.ok) throw jsonError(placed.error);
+        const fieldsJson = placed.fields.length > 0 ? JSON.stringify(placed.fields) : null;
         const reservation = await reserveEnvelopeAllowance(tenantId, tx, now);
         if (!reservation) throw jsonError(await envelopeDeniedMessage(tx, tenantId, now), 402);
         const code = `DOC-${randomBytes(4).toString("hex").toUpperCase()}`;

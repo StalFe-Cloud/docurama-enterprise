@@ -304,7 +304,7 @@ function SubdomainsTab({
         <CardTitle className="text-base">DNS sub-domains on docurama.eu</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">

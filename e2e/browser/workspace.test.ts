@@ -160,6 +160,62 @@ describe("workspace and signer surfaces", () => {
       await seeText(page, "E2E Playwright NDA");
     }));
 
+  /* ── document builder ─────────────────────────────────────────────────── */
+  // An uploaded PDF prepared in the Document Builder: a field's delete icon
+  // deletes it, removing a signer takes their fields with them, Back keeps
+  // the work, and what is sent is bound to the signers who remain.
+  flow("the document builder places, deletes and reassigns fields, keeps them across Back, and sends", async (b) =>
+    withPage(b, async (page) => {
+      const { PDFDocument, StandardFonts } = await import("pdf-lib");
+      const pdf = await PDFDocument.create();
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
+      for (const n of [1, 2]) pdf.addPage([595, 842]).drawText(`E2E builder page ${n}`, { x: 72, y: 760, size: 14, font });
+
+      await signIn(page);
+      await clickByName(page, /Documents/);
+      await seeText(page, /New envelope/);
+      await clickByName(page, /New envelope/);
+      await seeText(page, "Send a document for signature");
+      await page.locator('[role="dialog"] input[type="file"]').setInputFiles({
+        name: "E2E_builder_declaration-with-a-long-file-name-completed.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from(await pdf.save()),
+      });
+      await seeText(page, /Replace/, 30_000);
+      await page.locator("#doc-title").fill("E2E Builder Fixture");
+      await page.locator("#recipient-1-name").fill("Ada Builder");
+      await page.locator("#recipient-1-email").fill("ada.builder@example.com");
+      await page.locator("#recipient-2-name").fill("Ben Builder");
+      await page.locator("#recipient-2-email").fill("ben.builder@example.com");
+
+      await clickByName(page, /Open in Document Builder/);
+      await seeText(page, "0 placed fields", 30_000);
+      const pageOne = page.locator("[data-page-container]").first();
+      await pageOne.click({ position: { x: 120, y: 160 } });
+      await seeText(page, "1 placed field");
+      await page.getByRole("button", { name: "Delete field" }).first().click();
+      await seeText(page, "0 placed fields");
+
+      await pageOne.click({ position: { x: 120, y: 160 } });
+      await page.getByRole("button", { name: /Ben Builder/ }).first().click();
+      await pageOne.click({ position: { x: 120, y: 360 } });
+      await seeText(page, "2 placed fields");
+
+      await clickByName(page, /^Signers$/);
+      await page.getByRole("button", { name: "Remove Ada Builder" }).click();
+      await seeText(page, "Removed Ada Builder and their 1 field");
+      await clickByName(page, /^Done$/);
+      await seeText(page, "1 placed field");
+
+      await clickByName(page, /^Back$/);
+      await seeText(page, "1 field placed");
+      await clickByName(page, /Continue in Document Builder/);
+      await seeText(page, "1 placed field");
+      await clickByName(page, /Send Envelope/);
+      await seeText(page, /Sent to 1 recipient/);
+      await seeText(page, "E2E Builder Fixture");
+    }));
+
   /* ── envelope-void.yaml ────────────────────────────────────────────────── */
   flow("envelope detail shows signers and voiding works", async (b) =>
     withPage(b, async (page) => {

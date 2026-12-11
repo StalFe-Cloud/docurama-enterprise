@@ -362,7 +362,7 @@ export function BillingTab() {
           {data.payments.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">No payments yet — your history will appear here after your first checkout.</p>
           ) : (
-            <div className="docurama-scroll mt-3 overflow-x-auto">
+            <div className="relative docurama-scroll mt-3 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">

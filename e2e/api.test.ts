@@ -405,3 +405,85 @@ describe("operational health endpoint (/api/health)", () => {
     expect(body.checks.mail?.mode).toBe("outbox-only");
   });
 });
+
+describe("Document Builder fields on send (/api/workspace/envelopes)", () => {
+  // The builder posts the fields a sender placed; the send API keeps only
+  // fields on real pages that belong to a signer, and only the keys the
+  // signing page and seal read (src/lib/placed-fields.ts).
+  const auth = async () => {
+    const login = await post("/api/auth/login", { email: "e2e@docurama.eu", password: "e2ePass1234!" });
+    expect(login.status).toBe(200);
+    return { Authorization: `Bearer ${String((login.body as { token?: string }).token)}` };
+  };
+  const twoPagePdf = async () => {
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const n of [1, 2]) doc.addPage([595, 842]).drawText(`Builder fields page ${n}`, { x: 72, y: 760, size: 14, font });
+    return doc.save();
+  };
+  const send = async (headers: Record<string, string>, data: Record<string, unknown>) => {
+    const res = await fetch(`${BASE}/api/workspace/envelopes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ op: "send", data }),
+    });
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as { error?: string; message?: string } };
+  };
+  const field = (over: Record<string, unknown>) => ({
+    id: "f1", type: "signature", pageNumber: 1, x: 10, y: 70, width: 25, height: 6,
+    recipientIndex: 0, recipientEmail: "builder.bob@example.com", recipientName: "Bob", label: "Signature", required: true, ...over,
+  });
+
+  test("stores checked fields bound to their signers, and refuses bad ones without creating anything", async () => {
+    const headers = await auth();
+    const fd = new FormData();
+    fd.append("file", new File([Buffer.from(await twoPagePdf())], "builder-fields.pdf", { type: "application/pdf" }));
+    const up = await fetch(`${BASE}/api/workspace/documents`, { method: "POST", headers, body: fd });
+    expect(up.status).toBe(201);
+    const doc = (await up.json()) as { id: string; pageCount: number };
+    expect(doc.pageCount).toBe(2);
+
+    const direct = new (await import("@prisma/client")).PrismaClient({
+      datasources: { db: { url: process.env.DATABASE_URL ?? "file:../db/custom.db" } },
+    });
+    try {
+      const recipients = [
+        { name: "Bob", email: "builder.bob@example.com" },
+        // Email only: the name defaults to the email instead of refusing the send.
+        { name: "", email: "Builder.Carol@example.com" },
+      ];
+      const before = await direct.envelope.count();
+
+      const stranger = await send(headers, { title: "Builder fields - stranger", documentId: doc.id, recipients,
+        fields: [field({ recipientEmail: "removed.signer@example.com" })] });
+      expect(stranger.status).toBe(400);
+      expect(String(stranger.body.error)).toContain("removed.signer@example.com, who is not a signer");
+
+      const offPage = await send(headers, { title: "Builder fields - off page", documentId: doc.id, recipients,
+        fields: [field({ pageNumber: 3 })] });
+      expect(offPage.status).toBe(400);
+      expect(String(offPage.body.error)).toContain("the document has 2 pages");
+      expect(await direct.envelope.count()).toBe(before);
+
+      const ok = await send(headers, { title: "Builder fields - stored", documentId: doc.id, recipients, fields: [
+        field({}),
+        field({ id: "f2", type: "text", pageNumber: 2, recipientIndex: 0, recipientEmail: "BUILDER.CAROL@example.com", value: "pre-filled by sender" }),
+      ] });
+      expect(ok.status).toBe(200);
+      expect(String(ok.body.message)).toContain("Sent to 2 recipients");
+
+      const env = await direct.envelope.findFirst({ where: { title: "Builder fields - stored" }, include: { recipients: true } });
+      expect(env).not.toBeNull();
+      expect(env!.recipients.map((r) => r.name).sort()).toEqual(["Bob", "builder.carol@example.com"]);
+      const stored = JSON.parse(String(env!.fields)) as Record<string, unknown>[];
+      expect(stored.map((f) => [f.id, f.recipientEmail, f.recipientIndex, f.pageNumber])).toEqual([
+        ["f1", "builder.bob@example.com", 0, 1],
+        ["f2", "builder.carol@example.com", 1, 2],
+      ]);
+      expect(stored[1].value).toBeUndefined();
+    } finally {
+      await direct.$disconnect();
+    }
+  });
+});

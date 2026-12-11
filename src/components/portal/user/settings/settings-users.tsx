@@ -159,7 +159,7 @@ function TeamCard({ data }: { data: UsersData }) {
           </Button>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="relative overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <caption className="sr-only">Workspace members</caption>
             <thead>

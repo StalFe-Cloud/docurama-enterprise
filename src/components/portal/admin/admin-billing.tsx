@@ -105,7 +105,7 @@ export function AdminBilling() {
             <CardTitle className="text-base">Bank transfers awaiting approval</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="docurama-scroll overflow-x-auto">
+            <div className="relative docurama-scroll overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -197,7 +197,7 @@ export function AdminBilling() {
           <CardTitle className="text-base">Subscriptions</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="docurama-scroll overflow-x-auto">
+          <div className="relative docurama-scroll overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

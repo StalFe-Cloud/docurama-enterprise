@@ -244,7 +244,7 @@ function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: 
         </Button>
       </CardHeader>
       <CardContent>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="relative overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <caption className="sr-only">SMS and WhatsApp provider comparison</caption>
             <thead>

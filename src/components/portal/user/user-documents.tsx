@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import QRCode from "qrcode";
 import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, Sparkles } from "lucide-react";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
-import { DocumentBuilder, type PlacedField } from "./document-builder";
+import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
 import {
   Column, ConfirmDialog, CopyableCode, DataTable, PageHeader, StatusBadge, fmtDate, fmtRelative,
 } from "@/components/portal/shared";
@@ -90,6 +90,10 @@ function SignLinkQr({ name, path }: { name: string; path: string }) {
   );
 }
 
+const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const recipientsKey = (list: { name: string; email: string }[]) =>
+  JSON.stringify(list.map((r) => [r.name.trim(), r.email.trim().toLowerCase()]));
+
 export function UserDocuments() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -101,6 +105,11 @@ export function UserDocuments() {
   const [uploadedDoc, setUploadedDoc] = useState<{ id: string; filename: string; pageCount: number; byteSize: number } | null>(null);
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState({ title: "", message: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+  // Work done in the Document Builder survives Back: the fields, each signer's
+  // verification, and the recipient list it handed back (to tell whether the
+  // dialog's list changed since).
+  const [builderDraft, setBuilderDraft] = useState<{ draft: BuilderDraft; recipientsKey: string } | null>(null);
+  const [builderStart, setBuilderStart] = useState<{ recipients: BuilderRecipient[]; fields: PlacedField[] }>({ recipients: [], fields: [] });
   const queryClient = useQueryClient();
   // Notification emails link to /documents?code=DOC-…: open on that document.
   useEffect(() => {
@@ -173,6 +182,7 @@ export function UserDocuments() {
       fd.append("file", file);
       const res = await apiUpload<{ id: string; filename: string; pageCount: number; byteSize: number }>("/api/workspace/documents", fd);
       setUploadedDoc(res);
+      setBuilderDraft(null);
       if (!form.title.trim()) {
         const cleanName = file.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ");
         setForm((prev) => ({ ...prev, title: cleanName }));
@@ -202,7 +212,7 @@ export function UserDocuments() {
             ? override.recipients
             : form.recipients
           ).filter((r) => r.email.trim()),
-          fields: override?.fields,
+          fields: override?.fields ?? draftFieldsFor(form.recipients.filter((r) => r.email.trim())),
         },
       }),
     onSuccess: (res) => {
@@ -210,6 +220,7 @@ export function UserDocuments() {
       setSendOpen(false);
       setBuilderOpen(false);
       setUploadedDoc(null);
+      setBuilderDraft(null);
       setSelectedTemplate(null);
       setForm({ title: "", message: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
       invalidate();
@@ -295,6 +306,39 @@ export function UserDocuments() {
 
   const env = detail.data?.envelope;
   const validRecipients = form.recipients.filter((r) => r.email.includes("@"));
+
+  // Builder fields re-pointed at a recipient list by email; fields whose
+  // signer is no longer on it are dropped.
+  function draftFieldsFor(list: { email: string }[]): PlacedField[] | undefined {
+    if (!builderDraft || builderDraft.draft.fields.length === 0) return undefined;
+    return builderDraft.draft.fields.flatMap((f) => {
+      const i = list.findIndex((r) => r.email.trim() && sameEmail(r.email, f.recipientEmail));
+      return i >= 0 ? [{ ...f, recipientIndex: i }] : [];
+    });
+  }
+
+  function openBuilder() {
+    const fallback: BuilderRecipient[] = validRecipients.length > 0 ? validRecipients : [{ name: "Signer 1", email: "" }];
+    let start = { recipients: fallback, fields: [] as PlacedField[] };
+    if (builderDraft) {
+      const { draft } = builderDraft;
+      if (builderDraft.recipientsKey === recipientsKey(form.recipients)) {
+        start = { recipients: draft.recipients, fields: draft.fields };
+      } else {
+        const recipients = fallback.map((r) => {
+          const prev = draft.recipients.find((p) => r.email.trim() && sameEmail(p.email, r.email));
+          return prev?.verification ? { ...r, verification: prev.verification } : r;
+        });
+        const fields = draftFieldsFor(recipients) ?? [];
+        const dropped = draft.fields.length - fields.length;
+        if (dropped > 0) toast.info(`${dropped} placed field${dropped === 1 ? " was" : "s were"} removed: ${dropped === 1 ? "its signer is" : "their signers are"} no longer a recipient`);
+        start = { recipients, fields };
+      }
+    }
+    setBuilderStart(start);
+    setSendOpen(false);
+    setBuilderOpen(true);
+  }
 
   return (
     <div className="space-y-6">
@@ -557,7 +601,7 @@ export function UserDocuments() {
 
       {/* Send dialog */}
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
-        <DialogContent className="sm:max-w-lg overflow-x-hidden">
+        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Send a document for signature</DialogTitle>
             <DialogDescription>
@@ -610,7 +654,7 @@ export function UserDocuments() {
                     variant="ghost"
                     size="sm"
                     className="h-8 text-xs text-muted-foreground hover:text-destructive"
-                    onClick={() => setUploadedDoc(null)}
+                    onClick={() => { setUploadedDoc(null); setBuilderDraft(null); }}
                   >
                     Replace
                   </Button>
@@ -646,13 +690,15 @@ export function UserDocuments() {
             {/* Direct Visual Builder Launch Callout */}
             {uploadedDoc && (
               <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
                     <span className="font-semibold text-xs text-foreground">Visual Document Builder</span>
                   </div>
                   <Badge variant="outline" className="border-purple-500/40 text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/30 text-[10px]">
-                    Interactive Canvas & AI
+                    {builderDraft && builderDraft.draft.fields.length > 0
+                      ? `${builderDraft.draft.fields.length} field${builderDraft.draft.fields.length === 1 ? "" : "s"} placed`
+                      : "Interactive Canvas & AI"}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -660,10 +706,10 @@ export function UserDocuments() {
                 </p>
                 <Button
                   type="button"
-                  onClick={() => { setSendOpen(false); setBuilderOpen(true); }}
-                  className="w-full h-9 gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs shadow-sm"
+                  onClick={openBuilder}
+                  className="w-full h-auto min-h-9 gap-1.5 whitespace-normal bg-purple-600 hover:bg-purple-700 text-white font-medium text-xs shadow-sm"
                 >
-                  <Sparkles className="h-3.5 w-3.5" /> Open in Document Builder (Preview & Place Fields)
+                  <Sparkles className="h-3.5 w-3.5" /> {builderDraft ? "Continue in Document Builder" : "Open in Document Builder"}
                 </Button>
               </div>
             )}
@@ -733,7 +779,7 @@ export function UserDocuments() {
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button variant="outline" onClick={() => setSendOpen(false)}>Cancel</Button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               {/* The primary action unless an uploaded PDF can go through the builder. */}
               <Button
                 variant={uploadedDoc ? "outline" : "default"}
@@ -744,11 +790,11 @@ export function UserDocuments() {
               </Button>
               {uploadedDoc && (
                 <Button
-                  onClick={() => { setSendOpen(false); setBuilderOpen(true); }}
+                  onClick={openBuilder}
                   disabled={uploading}
                   className="gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium"
                 >
-                  <Sparkles className="h-4 w-4" /> Prepare in Builder (Fields & AI)
+                  <Sparkles className="h-4 w-4" /> Prepare in Builder
                 </Button>
               )}
             </div>
@@ -762,11 +808,18 @@ export function UserDocuments() {
           documentId={uploadedDoc.id}
           documentFilename={uploadedDoc.filename}
           pageCount={uploadedDoc.pageCount}
-          recipients={validRecipients.length > 0 ? validRecipients : [{ name: "Signer 1", email: "" }]}
+          recipients={builderStart.recipients}
+          initialFields={builderStart.fields}
           title={form.title || uploadedDoc.filename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ")}
           message={form.message}
           isSending={send.isPending}
-          onClose={() => { setBuilderOpen(false); setSendOpen(true); }}
+          onClose={(draft) => {
+            const recipients = draft.recipients.map((r) => ({ name: r.name, email: r.email }));
+            setForm((prev) => ({ ...prev, title: draft.title.trim() || prev.title, recipients }));
+            setBuilderDraft({ draft, recipientsKey: recipientsKey(recipients) });
+            setBuilderOpen(false);
+            setSendOpen(true);
+          }}
           onSend={(placedFields, builderRecipients, currentTitle) => {
             send.mutate({
               fields: placedFields,

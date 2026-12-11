@@ -159,7 +159,7 @@ describe("signer verification (one-time code)", () => {
           body: JSON.stringify({ op: "send", data: {
             title: envelopeTitle, documentId: doc.id,
             recipients: [{ ...signer, role: "SIGNER", verification: "EMAIL_OTP" }],
-            fields: [field({ id: "sig", type: "signature", x: 10, label: "Signature" }), field({ id: "day", type: "date", x: 50, width: 14, label: "Date" })],
+            fields: [field({ id: "sig", type: "signature", x: 10, label: "Signature" }), field({ id: "day", type: "date", x: 50, width: 18, label: "Date" })],
           } }),
         });
         if (!sent.ok) throw new Error(`Send failed: ${sent.status} ${await sent.text()}`);
@@ -182,8 +182,11 @@ describe("signer verification (one-time code)", () => {
       await page.getByTestId("otp-verify").click();
       await seeText(page, /Adopt your signature/, 30_000);
 
-      // The date box shows the day it will be stamped with, not a cut-off label.
-      await page.getByTestId("doc-preview").getByText(`📅 ${today}`).waitFor({ timeout: 30_000 });
+      // The date box says what it is (its label scales with the box, down to
+      // the icon on small screens), and the form names the day it will carry.
+      const dateBox = page.getByTestId("doc-preview").locator('[title="Filled in automatically with the date you sign"]');
+      await dateBox.waitFor({ timeout: 30_000 });
+      expect(await dateBox.evaluate((el) => [...el.querySelectorAll("span")].some((s) => s.scrollWidth > s.clientWidth))).toBe(false);
       await seeText(page, `Filled in automatically with the date you sign: ${today}`);
 
       // The 15-minute signing session runs out while the signer reads.

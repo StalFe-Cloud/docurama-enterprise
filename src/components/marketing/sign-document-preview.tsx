@@ -56,6 +56,20 @@ function holderLabel(f: PreviewField, isMine: boolean, signingDate?: string): st
   }
 }
 
+const holderText = "truncate font-bold leading-tight";
+
+/** Holder font size: 11px where the box allows, down to 8px in small boxes.
+ * The box is a container (cqw = 1% of its width); the share needed comes
+ * from the label's rough width in em (bold UI font: an emoji is about 1.4em,
+ * other characters at most 0.58em). */
+function holderFontSize(label: string): string {
+  let em = 0;
+  for (const ch of label) {
+    em += ch === "\uFE0F" ? 0 : ch === " " ? 0.3 : /\p{Extended_Pictographic}/u.test(ch) ? 1.4 : 0.58;
+  }
+  return `clamp(8px, ${(100 / Math.max(em, 1)).toFixed(1)}cqw, 11px)`;
+}
+
 /** The tooltip: what this holder asks of its signer. */
 function holderHint(f: PreviewField, isMine: boolean): string {
   if (!isMine) return `Assigned to ${f.recipientName}`;
@@ -156,6 +170,7 @@ export function SignDocumentPreview({
               <div className="absolute inset-0 pointer-events-none">
                 {(fields || []).filter((f) => f.pageNumber === page).map((f) => {
                   const isMine = !currentRecipientEmail || f.recipientEmail.toLowerCase() === currentRecipientEmail.toLowerCase();
+                  const label = holderLabel(f, isMine, signingDate);
                   return (
                     <div
                       key={f.id}
@@ -167,7 +182,9 @@ export function SignDocumentPreview({
                         height: `${f.height}%`,
                       }}
                       className={cn(
-                        "absolute flex items-center justify-center rounded border-2 p-1 text-xs cursor-pointer pointer-events-auto transition-all shadow-sm select-none",
+                        // @container: the label scales with the box, which
+                        // is a share of the page and can be small on phones.
+                        "@container absolute flex items-center justify-center rounded border-2 p-1 text-xs cursor-pointer pointer-events-auto transition-all shadow-sm select-none",
                         isMine
                           ? "border-blue-600 bg-blue-500/25 text-blue-700 font-semibold ring-2 ring-blue-400/50 hover:bg-blue-500/35"
                           : "border-slate-400 bg-slate-200/40 text-slate-500 opacity-60"
@@ -175,9 +192,15 @@ export function SignDocumentPreview({
                       title={holderHint(f, isMine)}
                       aria-label={holderHint(f, isMine)}
                     >
-                      <span className="truncate text-[11px] font-bold">
-                        {holderLabel(f, isMine, signingDate)}
-                      </span>
+                      {isMine && f.type === "date" && !f.value ? (
+                        // Too narrow for the date even at 8px: the icon alone.
+                        <>
+                          <span className={cn(holderText, "@max-[58px]:hidden")} style={{ fontSize: holderFontSize(label) }}>{label}</span>
+                          <span className={cn(holderText, "hidden text-[11px] @max-[58px]:inline")}>📅</span>
+                        </>
+                      ) : (
+                        <span className={holderText} style={{ fontSize: holderFontSize(label) }}>{label}</span>
+                      )}
                     </div>
                   );
                 })}
